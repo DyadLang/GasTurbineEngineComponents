@@ -5,16 +5,17 @@
 
 
 @doc Markdown.doc"""
-   EqualLoadPlant(; name, P_load, dT_day, dh_cf, dh_ce, __overrides)
+   ConstantLoadPlant(; name, P_load, dT_day, dh_cf, dh_ce, __overrides)
 
-The same unit held at constant load. The load control keeps the power, so a change in weather or
-compressor health shows up as a change in fuel flow and exhaust temperature.
+The same unit with a constant load setpoint. The load control keeps the power as long as the exhaust
+temperature stays below its limit, so a change in weather or compressor health shows up as a change in
+fuel flow and exhaust temperature. A setpoint above the unit's capability gives base load.
 
 ## Parameters:
 
 | Name         | Description                         | Units  |   Default value |
 | ------------ | ----------------------------------- | ------ | --------------- |
-| `P_load`         | Electrical load                         | W  |   43.0e6 |
+| `P_load`         | Electrical load setpoint                         | W  |   175.0e6 |
 | `dT_day`         | Warming of the day during the run [K]                         | --  |   0.0 |
 | `dh_cf`         | Change of compressor flow capacity and efficiency during the run                         | --  |   0.0 |
 | `dh_ce`         |                          | --  |   0.0 |
@@ -28,13 +29,14 @@ compressor health shows up as a change in fuel flow and exhaust temperature.
  * `y_Pe` - This connector represents a real signal as an output from a component ([`RealOutput`](@ref))
  * `y_Wf` - This connector represents a real signal as an output from a component ([`RealOutput`](@ref))
  * `y_Pset` - This connector represents a real signal as an output from a component ([`RealOutput`](@ref))
+ * `y_IGV` - This connector represents a real signal as an output from a component ([`RealOutput`](@ref))
 """
-@component function EqualLoadPlant(; name = nothing, var"P_load"=Float64(43000000.0), var"dT_day"=Float64(0.0), var"dh_cf"=Float64(0.0), var"dh_ce"=Float64(0.0), __overrides = Dict{String, Any}())
+@component function ConstantLoadPlant(; name = nothing, var"P_load"=Float64(175000000.0), var"dT_day"=Float64(0.0), var"dh_cf"=Float64(0.0), var"dh_ce"=Float64(0.0), __overrides = Dict{String, Any}())
   isnothing(name) && throw(ArgumentError("""
     The `name` keyword must be provided. Please consider using the `@named` macro,
     like so:
   
-    @named model = EqualLoadPlant()
+    @named model = ConstantLoadPlant()
   """))
 
   __overrides = Dict{String, Any}(__overrides)
@@ -67,7 +69,7 @@ compressor health shows up as a change in fuel flow and exhaust temperature.
 
   ### Symbolic Parameters
   __local__P_load = P_load
-  append!(__params, @parameters (P_load::Real), [description = "Electrical load"])
+  append!(__params, @parameters (P_load::Real), [description = "Electrical load setpoint"])
   __dyad_seed_parameter!(__initial_conditions, __bindings, P_load, __local__P_load)
   __local__dT_day = dT_day
   append!(__params, @parameters (dT_day::Real), [description = "Warming of the day during the run [K]"])
@@ -89,6 +91,7 @@ compressor health shows up as a change in fuel flow and exhaust temperature.
   append!(__vars, @variables (y_Pe(t)::Real), [output = true])
   append!(__vars, @variables (y_Wf(t)::Real), [output = true])
   append!(__vars, @variables (y_Pset(t)::Real), [output = true])
+  append!(__vars, @variables (y_IGV(t)::Real), [output = true])
 
   ### Variables (declarations)
 
@@ -104,15 +107,15 @@ compressor health shows up as a change in fuel flow and exhaust temperature.
   # Subcomponent dispatch of type GasTurbineEngineComponents.LoadDispatch
   __sub_dispatch_overrides = __pop_subcomponent_overrides!(__overrides, "dispatch")
   push!(__systems, @named dispatch = GasTurbineEngineComponents.LoadDispatch(; P0=P_load, dP1=Float64(0.0), dP2=Float64(0.0), dP3=Float64(0.0), dP4=Float64(0.0), dP5=Float64(0.0), __overrides = __sub_dispatch_overrides))
-  # Subcomponent ctrl of type BlockComponents.Continuous.LimPID
+  # Subcomponent ctrl of type GasTurbineEngineComponents.UnitController
   __sub_ctrl_overrides = __pop_subcomponent_overrides!(__overrides, "ctrl")
-  push!(__systems, @named ctrl = BlockComponents.Continuous.LimPID(; with_D=false, k=2e-8, Ti=Float64(2.0), y_max=3.3, y_min=0.8, __overrides = __sub_ctrl_overrides))
-  # Subcomponent ff of type BlockComponents.Math.Gain
-  __sub_ff_overrides = __pop_subcomponent_overrides!(__overrides, "ff")
-  push!(__systems, @named ff = BlockComponents.Math.Gain(; k=6.2e-8, __overrides = __sub_ff_overrides))
+  push!(__systems, @named ctrl = GasTurbineEngineComponents.UnitController(; __overrides = __sub_ctrl_overrides))
   # Subcomponent valve of type BlockComponents.Continuous.FirstOrder
   __sub_valve_overrides = __pop_subcomponent_overrides!(__overrides, "valve")
   push!(__systems, @named valve = BlockComponents.Continuous.FirstOrder(; T=0.2, __overrides = __sub_valve_overrides))
+  # Subcomponent vanes of type BlockComponents.Continuous.FirstOrder
+  __sub_vanes_overrides = __pop_subcomponent_overrides!(__overrides, "vanes")
+  push!(__systems, @named vanes = BlockComponents.Continuous.FirstOrder(; T=Float64(2.0), __overrides = __sub_vanes_overrides))
   # Subcomponent weather of type GasTurbineEngineComponents.Weather
   __sub_weather_overrides = __pop_subcomponent_overrides!(__overrides, "weather")
   push!(__systems, @named weather = GasTurbineEngineComponents.Weather(; dT_ramp=dT_day, t_ramp=Float64(100.0), ramp=Float64(200.0), __overrides = __sub_weather_overrides))
@@ -126,29 +129,31 @@ compressor health shows up as a change in fuel flow and exhaust temperature.
   ### Guesses
 
   ### Initialization Equations
-  push!(__initialization_eqs, valve.x ~ 2.676783)
+  push!(__initialization_eqs, valve.x ~ ctrl.y)
+  push!(__initialization_eqs, vanes.x ~ ctrl.igv)
 
   ### Assertions
   __assertions = []
 
   ### Equations
-  push!(__eqs, connect(dispatch.y, y_Pset, ctrl.u_s, ff.u))
-  push!(__eqs, connect(ff.y, ctrl.u_ff))
-  push!(__eqs, connect(core.y_Pe, y_Pe, ctrl.u_m))
-  push!(__eqs, connect(ctrl.y, valve.u))
-  push!(__eqs, connect(valve.y, y_Wf, core.Wf))
-  push!(__eqs, connect(weather.p, core.p_amb))
+  push!(__eqs, connect(dispatch.y, y_Pset, ctrl.P_set))
+  push!(__eqs, connect(core.y_Pe, y_Pe, ctrl.P_meas))
+  push!(__eqs, connect(core.y_EGT, y_EGT, ctrl.EGT))
+  push!(__eqs, connect(core.y_P3, y_P3, ctrl.P3))
+  push!(__eqs, connect(weather.p, core.p_amb, ctrl.p_amb))
   push!(__eqs, connect(weather.T, core.T_amb))
+  push!(__eqs, connect(ctrl.y, valve.u))
+  push!(__eqs, connect(ctrl.igv, vanes.u))
+  push!(__eqs, connect(valve.y, y_Wf, core.Wf))
+  push!(__eqs, connect(vanes.y, y_IGV, core.igv))
   push!(__eqs, connect(service.y_cf, core.hc_flow))
   push!(__eqs, connect(service.y_ce, core.hc_eff))
   push!(__eqs, connect(service.y_tf, core.ht_flow))
   push!(__eqs, connect(service.y_te, core.ht_eff))
   push!(__eqs, connect(core.y_N, y_N))
-  push!(__eqs, connect(core.y_P3, y_P3))
   push!(__eqs, connect(core.y_T3, y_T3))
-  push!(__eqs, connect(core.y_EGT, y_EGT))
 
   # Return completely constructed System
   return System(__eqs, ModelingToolkit.t_nounits, __vars, __params; systems=__systems, initial_conditions=__initial_conditions, guesses=__guesses, name, initialization_eqs=__initialization_eqs, bindings=__bindings, assertions=__assertions)
 end
-export EqualLoadPlant
+export ConstantLoadPlant

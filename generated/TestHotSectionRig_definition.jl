@@ -8,7 +8,8 @@
    TestHotSectionRig(; name, ft_val, fe_val, Wf_val, __overrides)
 
 Hot-section rig: fixed compressor-discharge boundary -> combustor liner loss -> combustor (fuel in)
--> turbine -> exhaust plenum -> stack loss -> ambient. Shaft held at design speed.
+-> turbine -> exhaust plenum -> stack loss -> ambient, with nozzle and rotor cooling air from the same
+boundary. Shaft held at design speed.
 
 ## Parameters:
 
@@ -16,9 +17,9 @@ Hot-section rig: fixed compressor-discharge boundary -> combustor liner loss -> 
 | ------------ | ----------------------------------- | ------ | --------------- |
 | `ft_val`         |                          | --  |   1.0 |
 | `fe_val`         |                          | --  |   1.0 |
-| `Wf_val`         |                          | --  |   2.676783 |
+| `Wf_val`         |                          | --  |   13.24952 |
 """
-@component function TestHotSectionRig(; name = nothing, var"ft_val"=Float64(1.0), var"fe_val"=Float64(1.0), var"Wf_val"=2.676783, __overrides = Dict{String, Any}())
+@component function TestHotSectionRig(; name = nothing, var"ft_val"=Float64(1.0), var"fe_val"=Float64(1.0), var"Wf_val"=13.24952, __overrides = Dict{String, Any}())
   isnothing(name) && throw(ArgumentError("""
     The `name` keyword must be provided. Please consider using the `@named` macro,
     like so:
@@ -81,19 +82,25 @@ Hot-section rig: fixed compressor-discharge boundary -> combustor liner loss -> 
   push!(__systems, @named cdp = GasTurbineEngineComponents.Ambient(; __overrides = __sub_cdp_overrides))
   # Subcomponent liner of type GasTurbineEngineComponents.PressureLoss
   __sub_liner_overrides = __pop_subcomponent_overrides!(__overrides, "liner")
-  push!(__systems, @named liner = GasTurbineEngineComponents.PressureLoss(; W_nom=Float64(130.0), dp_nom=Float64(60795.0), rho_nom=7.791752, __overrides = __sub_liner_overrides))
+  push!(__systems, @named liner = GasTurbineEngineComponents.PressureLoss(; __overrides = __sub_liner_overrides))
   # Subcomponent comb of type GasTurbineEngineComponents.Combustor
   __sub_comb_overrides = __pop_subcomponent_overrides!(__overrides, "comb")
-  push!(__systems, @named comb = GasTurbineEngineComponents.Combustor(; p0=Float64(1400000.0), T0=Float64(1400.0), __overrides = __sub_comb_overrides))
+  push!(__systems, @named comb = GasTurbineEngineComponents.Combustor(; p0=Float64(1700000.0), T0=Float64(1550.0), __overrides = __sub_comb_overrides))
+  # Subcomponent nozzle_bleed of type GasTurbineEngineComponents.CoolingBleed
+  __sub_nozzle_bleed_overrides = __pop_subcomponent_overrides!(__overrides, "nozzle_bleed")
+  push!(__systems, @named nozzle_bleed = GasTurbineEngineComponents.CoolingBleed(; __overrides = __sub_nozzle_bleed_overrides))
+  # Subcomponent rotor_bleed of type GasTurbineEngineComponents.CoolingBleed
+  __sub_rotor_bleed_overrides = __pop_subcomponent_overrides!(__overrides, "rotor_bleed")
+  push!(__systems, @named rotor_bleed = GasTurbineEngineComponents.CoolingBleed(; PR_nom=4.2572, __overrides = __sub_rotor_bleed_overrides))
   # Subcomponent turb of type GasTurbineEngineComponents.Turbine
   __sub_turb_overrides = __pop_subcomponent_overrides!(__overrides, "turb")
   push!(__systems, @named turb = GasTurbineEngineComponents.Turbine(; __overrides = __sub_turb_overrides))
   # Subcomponent exhaust of type GasTurbineEngineComponents.Plenum
   __sub_exhaust_overrides = __pop_subcomponent_overrides!(__overrides, "exhaust")
-  push!(__systems, @named exhaust = GasTurbineEngineComponents.Plenum(; V=Float64(30.0), cp=Float64(1150.0), p0=Float64(104000.0), T0=Float64(800.0), __overrides = __sub_exhaust_overrides))
+  push!(__systems, @named exhaust = GasTurbineEngineComponents.Plenum(; V=Float64(140.0), far=0.0220825, p0=Float64(104000.0), T0=Float64(850.0), __overrides = __sub_exhaust_overrides))
   # Subcomponent stack of type GasTurbineEngineComponents.PressureLoss
   __sub_stack_overrides = __pop_subcomponent_overrides!(__overrides, "stack")
-  push!(__systems, @named stack = GasTurbineEngineComponents.PressureLoss(; W_nom=132.677, dp_nom=Float64(3500.0), rho_nom=0.4408746, cp=Float64(1150.0), __overrides = __sub_stack_overrides))
+  push!(__systems, @named stack = GasTurbineEngineComponents.PressureLoss(; W_nom=613.24952, dp_nom=Float64(3500.0), p_nom=Float64(104825.0), T_nom=887.384, far=0.0220825, __overrides = __sub_stack_overrides))
   # Subcomponent atm of type GasTurbineEngineComponents.AmbientSink
   __sub_atm_overrides = __pop_subcomponent_overrides!(__overrides, "atm")
   push!(__systems, @named atm = GasTurbineEngineComponents.AmbientSink(; __overrides = __sub_atm_overrides))
@@ -105,7 +112,7 @@ Hot-section rig: fixed compressor-discharge boundary -> combustor liner loss -> 
   push!(__systems, @named fixed = RotationalComponents.Components.Fixed(; __overrides = __sub_fixed_overrides))
   # Subcomponent cdp_state of type GasTurbineEngineComponents.Weather
   __sub_cdp_state_overrides = __pop_subcomponent_overrides!(__overrides, "cdp_state")
-  push!(__systems, @named cdp_state = GasTurbineEngineComponents.Weather(; p_mean=Float64(1519875.0), T_mean=679.5403, __overrides = __sub_cdp_state_overrides))
+  push!(__systems, @named cdp_state = GasTurbineEngineComponents.Weather(; p_mean=Float64(1823850.0), T_mean=695.538457, __overrides = __sub_cdp_state_overrides))
   # Subcomponent weather of type GasTurbineEngineComponents.Weather
   __sub_weather_overrides = __pop_subcomponent_overrides!(__overrides, "weather")
   push!(__systems, @named weather = GasTurbineEngineComponents.Weather(; __overrides = __sub_weather_overrides))
@@ -131,8 +138,9 @@ Hot-section rig: fixed compressor-discharge boundary -> combustor liner loss -> 
   __assertions = []
 
   ### Equations
-  push!(__eqs, connect(cdp.port, liner.port_a))
-  push!(__eqs, connect(liner.port_b, comb.port_a))
+  push!(__eqs, connect(cdp.port, liner.port_a, nozzle_bleed.port_a, rotor_bleed.port_a))
+  push!(__eqs, connect(liner.port_b, comb.port_a, nozzle_bleed.port_b))
+  push!(__eqs, connect(rotor_bleed.port_b, turb.cooling))
   push!(__eqs, connect(comb.port_b, turb.port_a))
   push!(__eqs, connect(turb.port_b, exhaust.port_a))
   push!(__eqs, connect(exhaust.port_b, stack.port_a))

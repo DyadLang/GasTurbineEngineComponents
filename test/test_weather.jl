@@ -13,7 +13,7 @@ using SciMLBase
     before(v) = r.sol(95.0, idxs = v)
     after(v) = r.sol(600.0, idxs = v)
     @test SciMLBase.successful_retcode(r.sol)
-    @test before(m.y_Pe) ≈ 43.0e6 rtol = 1e-3
+    @test before(m.y_Pe) ≈ 175.0e6 rtol = 1e-3
     @test after(m.y_Pe) ≈ before(m.y_Pe) rtol = 1e-3
     @test after(m.y_EGT) - before(m.y_EGT) > 6.0
     @info "$name at equal load" ΔEGT_K = after(m.y_EGT) - before(m.y_EGT) ΔWf_pct = 100 * (after(m.y_Wf) / before(m.y_Wf) - 1)

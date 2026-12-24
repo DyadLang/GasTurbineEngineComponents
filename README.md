@@ -3,7 +3,7 @@
 <img src="./assets/icon.svg" width="96" align="right"/>
 
 A gas turbine at a power plant wears out slowly, and the wear is hard to see because the
-readings move every time the load does. This demo models a 43 MW single-shaft gas turbine,
+readings move every time the load does. This demo models a 250 MW single-shaft gas turbine,
 wears out its turbine section during an hour of changing load, and works out from six noisy
 sensors what went wrong, how badly and when.
 
@@ -38,20 +38,29 @@ The estimator takes about a minute and a half and prints its diagnosis.
 | `Compressor`, `Turbine` | simple analytic performance maps, with health inputs for flow capacity and efficiency |
 | `Combustor`, `Plenum`, `PressureLoss` | mass and energy storage, fuel burn and pressure drops |
 | `ServiceCondition` | the wear: moves the four health inputs away from 1.0 over a set time |
-| `GasTurbinePlant` | the engine under load control, following `LoadDispatch` |
+| `CoolingBleed` | cooling air from the compressor exit to the turbine nozzle and rotor, 18 % of the inlet air |
+| `UnitController` | load control, exhaust-temperature limit and inlet guide vane schedule |
+| `GasTurbinePlant` | the engine under `UnitController`, following `LoadDispatch` |
 | `EstimatorModel` | the same engine with fuel flow and health as parameters, used by the estimator |
 
-At the design point it takes in 130 kg/s of air at a pressure ratio of 15, fires at 1450 K,
-exhausts at 828 K and delivers 43.1 MW.
+At the design point it takes in 600 kg/s of air at a pressure ratio of 18, fires at 1350 °C,
+exhausts at 614 °C and delivers 250 MW from 13.25 kg/s of fuel. Heat capacity varies with
+temperature and fuel-air ratio, from the species data in NASA TM-4513; the fuel-air ratio of
+each component is held at its design value.
 
 ## The analyses
 
 | Analysis | What it runs |
 |---|---|
 | `FieldRun` | one hour of changing load; the turbine wears from 1430 s to 1790 s |
+| `HotDayAtEqualLoad`, `FouledCompressorAtEqualLoad` | the same 175 MW before and after the day gets 20 K hotter, or the compressor fouls |
+| `HotDayAtBaseLoad` | the design point on exhaust-temperature control, then a day 20 K hotter |
 | `TestCompressorRigTransient` | compressor alone, settling at its design point |
 | `TestHotSectionRigTransient` | combustor and turbine alone, settling at the design point |
 | `TestCoreOpenLoopTransient` | whole engine, with a 5 % fuel step |
+
+At equal load, a 20 K hotter day raises the exhaust temperature by 68 K and a badly fouled
+compressor raises it by 33 K. The reading alone does not say which one happened.
 
 ## Finding the fault
 
@@ -61,10 +70,10 @@ and temperature, exhaust temperature, power and fuel flow.
 
 | | Injected | Estimated |
 |---|---:|---:|
-| Compressor flow capacity | 0 % | +0.03 ± 0.12 % |
+| Compressor flow capacity | 0 % | +0.09 ± 0.13 % |
 | Compressor efficiency | 0 % | +0.04 ± 0.08 % |
-| Turbine flow capacity | +2.00 % | +1.98 ± 0.12 % |
-| Turbine efficiency | −2.50 % | −2.53 ± 0.08 % |
+| Turbine flow capacity | +2.00 % | +2.04 ± 0.13 % |
+| Turbine efficiency | −2.50 % | −2.55 ± 0.08 % |
 | Start of wear | 1430 s | 1440 s |
 
 This is a best case. The log comes from the same model the estimator uses, so there is no
@@ -72,9 +81,7 @@ mismatch between the two, and the filter is told the true noise levels.
 
 ## What is not here yet
 
-- Weather: ambient temperature and pressure are fixed during a run.
-- A 250 MW class engine, compressor and turbine maps from public sources, cooling air and
-  inlet guide vanes.
+- Compressor and turbine maps from public sources.
 - Mismatch between the engine and the model, and a baseline fitted to each unit.
 - Estimation as a declared calibration analysis; the filter is a Julia script.
 - The fleet: many units, run in parallel and ranked.
@@ -85,7 +92,7 @@ mismatch between the two, and the filter is told the true noise levels.
 julia +dyad-3.6.0 --project=. -e "using Pkg; Pkg.test()"
 ```
 
-The groups `rigs`, `field_run` and `estimator` are independent, so one can be run alone with
+The test groups listed in `test/runtests.jl` are independent, so one can be run alone with
 `Pkg.test(test_args = ["rigs"])`.
 
 ## Data

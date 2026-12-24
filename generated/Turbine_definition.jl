@@ -5,32 +5,36 @@
 
 
 @doc Markdown.doc"""
-   Turbine(; name, W_des, p_in_des, T_in_des, PR_des, eta_des, a_pr, cp, R_gas, delta, __overrides)
+   Turbine(; name, W_des, p_in_des, T_in_des, PR_des, eta_des, a_pr, far, delta, __overrides)
 
 Turbine with Stodola ellipse-law swallowing capacity and isentropic efficiency.
 W = ft * W_des * (p_in/p_in_des) * sqrt(T_in_des/T_in) * sqrt((1 - PR^-2)/(1 - PR_des^-2))
+Rotor cooling air enters at the cooling port, does no work and mixes with the gas at the exit. The
+port pressure is the geometric mean of inlet and exit, which stands for injection along the stages.
 Health inputs ft (flow capacity) and fe (efficiency) are 1.0 when healthy.
 
 ## Parameters:
 
 | Name         | Description                         | Units  |   Default value |
 | ------------ | ----------------------------------- | ------ | --------------- |
-| `W_des`         |                          | kg/s  |   132.677 |
-| `p_in_des`         |                          | Pa  |   1.45908e6 |
-| `T_in_des`         |                          | K  |   1450.0 |
-| `PR_des`         |                          | --  |   13.9192 |
-| `eta_des`         |                          | --  |   0.89 |
+| `W_des`         |                          | kg/s  |   559.24952 |
+| `p_in_des`         |                          | Pa  |   1.750896e6 |
+| `T_in_des`         |                          | K  |   1623.15 |
+| `PR_des`         |                          | --  |   16.703038 |
+| `eta_des`         |                          | --  |   0.919584 |
 | `a_pr`         |                          | --  |   0.3 |
-| `cp`         |                          | J/(kg.K)  |   1150.0 |
-| `R_gas`         |                          | J/(kg.K)  |   287.05 |
+| `far`         | Fuel-air ratio of the hot gas                         | --  |   0.0242665 |
 | `delta`         | Regularization of the ellipse-law square root                         | --  |   1.0e-3 |
 
 ## Connectors
 
- * `port_a` - Gas-path port for a calorically perfect ideal gas, staggered-grid formulation.
+ * `port_a` - Gas-path port for an ideal gas, staggered-grid formulation.
 Pressure and temperature are set by volumes (or boundaries); mass and enthalpy flow
 are set by flow elements. Flow variables are positive when entering the component. ([`GasPort`](@ref))
- * `port_b` - Gas-path port for a calorically perfect ideal gas, staggered-grid formulation.
+ * `port_b` - Gas-path port for an ideal gas, staggered-grid formulation.
+Pressure and temperature are set by volumes (or boundaries); mass and enthalpy flow
+are set by flow elements. Flow variables are positive when entering the component. ([`GasPort`](@ref))
+ * `cooling` - Gas-path port for an ideal gas, staggered-grid formulation.
 Pressure and temperature are set by volumes (or boundaries); mass and enthalpy flow
 are set by flow elements. Flow variables are positive when entering the component. ([`GasPort`](@ref))
  * `spline` - This connector represents a rotational spline with angle and torque as the potential and flow variables, respectively. ([`Spline`](@ref))
@@ -46,10 +50,12 @@ are set by flow elements. Flow variables are positive when entering the componen
 | `z`         |                          | --  |
 | `W`         |                          | kg/s  |
 | `eta`         |                          | --  |
-| `T_out`         |                          | K  |
+| `h_in`         |                          | J/kg  |
+| `h_out`         |                          | J/kg  |
+| `T_out`         | Temperature after the expansion, before the cooling air mixes in                         | K  |
 | `P_shaft`         |                          | W  |
 """
-@component function Turbine(; name = nothing, var"W_des"=132.677, var"p_in_des"=Float64(1459080.0), var"T_in_des"=Float64(1450.0), var"PR_des"=13.9192, var"eta_des"=0.89, var"a_pr"=0.3, var"cp"=Float64(1150.0), var"R_gas"=287.05, var"delta"=0.001, __overrides = Dict{String, Any}())
+@component function Turbine(; name = nothing, var"W_des"=559.24952, var"p_in_des"=Float64(1750896.0), var"T_in_des"=1623.15, var"PR_des"=16.703038, var"eta_des"=0.919584, var"a_pr"=0.3, var"far"=0.0242665, var"delta"=0.001, __overrides = Dict{String, Any}())
   isnothing(name) && throw(ArgumentError("""
     The `name` keyword must be provided. Please consider using the `@named` macro,
     like so:
@@ -74,8 +80,7 @@ are set by flow elements. Flow variables are positive when entering the componen
   haskey(__overrides, "PR_des") && (PR_des = pop!(__overrides, "PR_des"))
   haskey(__overrides, "eta_des") && (eta_des = pop!(__overrides, "eta_des"))
   haskey(__overrides, "a_pr") && (a_pr = pop!(__overrides, "a_pr"))
-  haskey(__overrides, "cp") && (cp = pop!(__overrides, "cp"))
-  haskey(__overrides, "R_gas") && (R_gas = pop!(__overrides, "R_gas"))
+  haskey(__overrides, "far") && (far = pop!(__overrides, "far"))
   haskey(__overrides, "delta") && (delta = pop!(__overrides, "delta"))
 
   ### Structural Parameters (functions)
@@ -109,12 +114,9 @@ are set by flow elements. Flow variables are positive when entering the componen
   __local__a_pr = a_pr
   append!(__params, @parameters (a_pr::Real))
   __dyad_seed_parameter!(__initial_conditions, __bindings, a_pr, __local__a_pr)
-  __local__cp = cp
-  append!(__params, @parameters (cp::Real))
-  __dyad_seed_parameter!(__initial_conditions, __bindings, cp, __local__cp)
-  __local__R_gas = R_gas
-  append!(__params, @parameters (R_gas::Real))
-  __dyad_seed_parameter!(__initial_conditions, __bindings, R_gas, __local__R_gas)
+  __local__far = far
+  append!(__params, @parameters (far::Real), [description = "Fuel-air ratio of the hot gas"])
+  __dyad_seed_parameter!(__initial_conditions, __bindings, far, __local__far)
   __local__delta = delta
   append!(__params, @parameters (delta::Real), [description = "Regularization of the ellipse-law square root"])
   __dyad_seed_parameter!(__initial_conditions, __bindings, delta, __local__delta)
@@ -131,7 +133,9 @@ are set by flow elements. Flow variables are positive when entering the componen
   append!(__vars, @variables (z(t)::Real))
   append!(__vars, @variables (W(t)::Real))
   append!(__vars, @variables (eta(t)::Real))
-  append!(__vars, @variables (T_out(t)::Real))
+  append!(__vars, @variables (h_in(t)::Real))
+  append!(__vars, @variables (h_out(t)::Real))
+  append!(__vars, @variables (T_out(t)::Real), [description = "Temperature after the expansion, before the cooling air mixes in"])
   append!(__vars, @variables (P_shaft(t)::Real))
 
   ### Variables (assignments)
@@ -150,6 +154,12 @@ are set by flow elements. Flow variables are positive when entering the componen
   __ovr_eta = pop!(__overrides, "eta", nothing); isnothing(__ovr_eta) || push!(__eqs, eta ~ __ovr_eta)
   __ovr_eta__initial = pop!(__overrides, "eta.initial", nothing); isnothing(__ovr_eta__initial) || (__initial_conditions[eta] = __ovr_eta__initial)
   __ovr_eta__guess = pop!(__overrides, "eta.guess", nothing)
+  __ovr_h_in = pop!(__overrides, "h_in", nothing); isnothing(__ovr_h_in) || push!(__eqs, h_in ~ __ovr_h_in)
+  __ovr_h_in__initial = pop!(__overrides, "h_in.initial", nothing); isnothing(__ovr_h_in__initial) || (__initial_conditions[h_in] = __ovr_h_in__initial)
+  __ovr_h_in__guess = pop!(__overrides, "h_in.guess", nothing)
+  __ovr_h_out = pop!(__overrides, "h_out", nothing); isnothing(__ovr_h_out) || push!(__eqs, h_out ~ __ovr_h_out)
+  __ovr_h_out__initial = pop!(__overrides, "h_out.initial", nothing); isnothing(__ovr_h_out__initial) || (__initial_conditions[h_out] = __ovr_h_out__initial)
+  __ovr_h_out__guess = pop!(__overrides, "h_out.guess", nothing)
   __ovr_T_out = pop!(__overrides, "T_out", nothing); isnothing(__ovr_T_out) || push!(__eqs, T_out ~ __ovr_T_out)
   __ovr_T_out__initial = pop!(__overrides, "T_out.initial", nothing); isnothing(__ovr_T_out__initial) || (__initial_conditions[T_out] = __ovr_T_out__initial)
   __ovr_T_out__guess = pop!(__overrides, "T_out.guess", nothing)
@@ -163,6 +173,7 @@ are set by flow elements. Flow variables are positive when entering the componen
   ### Components
   push!(__systems, @named port_a = GasTurbineEngineComponents.GasPort())
   push!(__systems, @named port_b = GasTurbineEngineComponents.GasPort())
+  push!(__systems, @named cooling = GasTurbineEngineComponents.GasPort())
   push!(__systems, @named spline = __Dyad__Spline())
 
   ### Check there are no unmatched overrides
@@ -174,6 +185,8 @@ are set by flow elements. Flow variables are positive when entering the componen
   isnothing(__ovr_z__guess) || (__guesses[z] = __ovr_z__guess)
   isnothing(__ovr_W__guess) || (__guesses[W] = __ovr_W__guess)
   isnothing(__ovr_eta__guess) || (__guesses[eta] = __ovr_eta__guess)
+  isnothing(__ovr_h_in__guess) || (__guesses[h_in] = __ovr_h_in__guess)
+  isnothing(__ovr_h_out__guess) || (__guesses[h_out] = __ovr_h_out__guess)
   isnothing(__ovr_T_out__guess) || (__guesses[T_out] = __ovr_T_out__guess)
   isnothing(__ovr_P_shaft__guess) || (__guesses[P_shaft] = __ovr_P_shaft__guess)
 
@@ -188,12 +201,16 @@ are set by flow elements. Flow variables are positive when entering the componen
   push!(__eqs, z ~ (1 - 1 / PR ^ 2) / (1 - 1 / PR_des ^ 2))
   push!(__eqs, W ~ ft * W_des * (port_a.p / p_in_des) * sqrt(T_in_des / port_a.T) * z / (z ^ 2 + delta ^ 2) ^ 0.25)
   push!(__eqs, eta ~ fe * eta_des * (1 - a_pr * (PR / PR_des - 1) ^ 2))
-  push!(__eqs, T_out ~ port_a.T * (1 - eta * (1 - PR ^ (-(R_gas / cp)))))
-  push!(__eqs, P_shaft ~ W * cp * (port_a.T - T_out))
+  push!(__eqs, h_in ~ GasTurbineEngineComponents.gas_h(port_a.T, far))
+  push!(__eqs, h_out ~ h_in - eta * (h_in - GasTurbineEngineComponents.gas_h(GasTurbineEngineComponents.gas_T_isentropic(port_a.T, 1 / PR, far), far)))
+  push!(__eqs, T_out ~ GasTurbineEngineComponents.gas_T(h_out, far))
+  push!(__eqs, P_shaft ~ W * (h_in - h_out))
+  push!(__eqs, cooling.p ~ sqrt(port_a.p * port_b.p))
+  push!(__eqs, cooling.T ~ port_b.T)
   push!(__eqs, port_a.m_flow ~ W)
-  push!(__eqs, port_b.m_flow ~ -W)
-  push!(__eqs, port_a.H_flow ~ W * cp * port_a.T)
-  push!(__eqs, port_b.H_flow ~ -(W * cp * T_out))
+  push!(__eqs, port_b.m_flow ~ -(W + cooling.m_flow))
+  push!(__eqs, port_a.H_flow ~ W * h_in)
+  push!(__eqs, port_b.H_flow ~ -(W * h_out + cooling.H_flow))
   # Delivered power leaves through the spline: tau*w = -P_shaft (regularized at w = 0)
   push!(__eqs, spline.tau ~ -(P_shaft * w / (w ^ 2 + 1.0)))
 

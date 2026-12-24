@@ -15,11 +15,11 @@ Absorbed torque: tau_e = (P_max/w_s)*sin(delta) + D*(w - w_s).
 
 | Name         | Description                         | Units  |   Default value |
 | ------------ | ----------------------------------- | ------ | --------------- |
-| `P_max`         |                          | W  |   100.0e6 |
+| `P_max`         |                          | W  |   550.0e6 |
 | `w_s`         |                          | rad/s  |   314.159 |
-| `D`         |                          | N.m.s/rad  |   25000.0 |
+| `D`         |                          | N.m.s/rad  |   137500.0 |
 | `eta_gen`         |                          | --  |   0.985 |
-| `delta0`         |                          | rad  |   0.45 |
+| `delta0`         |                          | rad  |   0.48 |
 
 ## Connectors
 
@@ -35,7 +35,7 @@ Absorbed torque: tau_e = (P_max/w_s)*sin(delta) + D*(w - w_s).
 | `tau_e`         |                          | N.m  |
 | `P_elec`         | Electrical power delivered to the grid                         | W  |
 """
-@component function SyncGenerator(; name = nothing, var"P_max"=Float64(100000000.0), var"w_s"=314.159, var"D"=Float64(25000.0), var"eta_gen"=0.985, var"delta0"=0.45, __overrides = Dict{String, Any}())
+@component function SyncGenerator(; name = nothing, var"P_max"=Float64(550000000.0), var"w_s"=314.159, var"D"=Float64(137500.0), var"eta_gen"=0.985, var"delta0"=0.48, __overrides = Dict{String, Any}())
   isnothing(name) && throw(ArgumentError("""
     The `name` keyword must be provided. Please consider using the `@named` macro,
     like so:

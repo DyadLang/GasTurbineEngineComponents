@@ -4,6 +4,7 @@
 #     z = [engine states (8) ; fuel flow ; hcf ; hce ; htf ; hte]
 # Process model: the compiled Dyad `EstimatorModel` (GasTurbineCore) integrated with fixed-step RK4.
 # Health factors and fuel flow are random walks. Measurements: speed, CDP, CDT, EGT, MW, fuel flow.
+# The guide vane position is a known input.
 # Diagnosis: health deviations are matched against a fault-signature library, then a ramp is
 # fitted to the matched signature to estimate onset time and magnitude.
 #
@@ -22,12 +23,13 @@ const HEALTH_NAMES = ["hcf (compressor flow capacity)", "hce (compressor efficie
 struct EngineModel{F, G, S, P}
     f!::F                 # in-place RHS f!(du, u, p, t)
     obs::G                # observed sensor outputs
-    pset!::S              # parameter setter [Wf, hcf, hce, htf, hte]
+    pset!::S              # parameter setter [Wf, igv, hcf, hce, htf, hte]
     p::P                  # parameter object (mutated per call)
     u_nom::Vector{Float64}
     keep::Vector{Int}     # state indices used by the filter (absolute shaft angle excluded)
     iphi::Int
     dt::Float64
+    igv::Base.RefValue{Float64}   # guide vane closure of the current step [deg]
     buf::NTuple{6, Vector{Float64}}
 end
 
@@ -39,18 +41,20 @@ function EngineModel(; dt = 0.01)
     iphi = findfirst(x -> occursin("spline₊phi", string(x)), xs)
     keep = setdiff(1:length(xs), iphi)
     obs = getsym(sys, [sys.core.y_N, sys.core.y_P3, sys.core.y_T3, sys.core.y_EGT, sys.core.y_Pe])
-    pset! = setp(sys, [sys.Wf_in, sys.hcf, sys.hce, sys.htf, sys.hte])
+    pset! = setp(sys, [sys.Wf_in, sys.igv_in, sys.hcf, sys.hce, sys.htf, sys.hte])
     nx = length(xs)
     buf = ntuple(_ -> zeros(nx), 6)
-    EngineModel(prob.f, obs, pset!, deepcopy(prob.p), copy(prob.u0), keep, iphi, dt, buf)
+    EngineModel(prob.f, obs, pset!, deepcopy(prob.p), copy(prob.u0), keep, iphi, dt, Ref(0.0), buf)
 end
+
+set_inputs!(m::EngineModel, θ) = m.pset!(m.p, [θ[1], m.igv[], θ[2], θ[3], θ[4], θ[5]])
 
 "Integrate the engine model over T seconds from reduced state x with inputs θ = [Wf, h...]."
 function propagate!(m::EngineModel, x::AbstractVector, θ::AbstractVector, T)
     u, k1, k2, k3, k4, tmp = m.buf
     u[m.keep] .= x
     u[m.iphi] = 0.0
-    m.pset!(m.p, θ)
+    set_inputs!(m, θ)
     dt = m.dt
     for _ in 1:round(Int, T / dt)
         m.f!(k1, u, m.p, 0.0)
@@ -67,7 +71,7 @@ function sensors(m::EngineModel, x::AbstractVector, θ::AbstractVector)
     u = m.buf[1]
     u[m.keep] .= x
     u[m.iphi] = 0.0
-    m.pset!(m.p, θ)
+    set_inputs!(m, θ)
     y = m.obs(ProblemState(; u = u, p = m.p, t = 0.0))
     return [y[1] * 60 / 2pi, y[2] / 1e5, y[3], y[4], y[5] / 1e6, θ[1]]
 end
@@ -89,10 +93,10 @@ end
 
 function run_ukf(m::EngineModel, df::DataFrame;
                  σ_h = 2.0e-4,         # health random walk per step (1 s)
-                 σ_wf = 0.006,         # fuel-flow random walk per step [kg/s]
+                 σ_wf = 0.03,          # fuel-flow random walk per step [kg/s]
                  σ_x_rel = 2.0e-4,     # engine-state process noise (relative)
                  σ_h0 = 0.01,          # prior health uncertainty
-                 R_diag = [0.5, 0.03, 1.0, 2.0, 0.1, 0.0135] .^ 2)
+                 R_diag = [0.5, 0.03, 1.0, 2.0, 0.5, 0.066] .^ 2)
     nxr = length(m.keep)
     n = nxr + 5
     ny = 6
@@ -100,12 +104,13 @@ function run_ukf(m::EngineModel, df::DataFrame;
 
     # Initial engine state: settle the nominal model at the initially measured fuel flow
     Wf0 = mean(df.Wf_kgs[1:10])
+    m.igv[] = df.IGV_deg[1]
     x0 = m.u_nom[m.keep]
     x0 = propagate!(m, x0, [Wf0, 1.0, 1.0, 1.0, 1.0], 60.0)
     z0 = [x0; Wf0; 1.0; 1.0; 1.0; 1.0]
     s = abs.(z0)                                   # scaling
     μ = z0 ./ s
-    P = Diagonal([fill(1e-3, nxr); 0.02 / s[nxr + 1]; fill(σ_h0, 4)] .^ 2) |> Matrix
+    P = Diagonal([fill(1e-3, nxr); 0.1 / s[nxr + 1]; fill(σ_h0, 4)] .^ 2) |> Matrix
     Q = Diagonal([fill(σ_x_rel, nxr); σ_wf / s[nxr + 1]; fill(σ_h, 4)] .^ 2) |> Matrix
     R = Diagonal(R_diag) |> Matrix
 
@@ -122,6 +127,7 @@ function run_ukf(m::EngineModel, df::DataFrame;
     zhat = zeros(N, n); zstd = zeros(N, n); innov = zeros(N, ny); nis = zeros(N)
 
     for k in 1:N
+        m.igv[] = df.IGV_deg[k]
         if k > 1                                   # ---- predict
             χ = sigma_points(μ, P, γ)
             χp = similar(χ)

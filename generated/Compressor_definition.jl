@@ -5,40 +5,43 @@
 
 
 @doc Markdown.doc"""
-   Compressor(; name, W_des, PR_des, eta_des, N_des, T_ref, p_ref, k_w, a_pr, a_n, cp, R_gas, __overrides)
+   Compressor(; name, W_des, PR_des, eta_des, N_des, T_ref, p_ref, k_w, a_pr, a_n, k_igv, k_eta, __overrides)
 
-Axial compressor with a simple analytic map.
-Speed line: Wc = fc * W_des * Nc * (1 + k_w*(PR_line - PR)/(PR_des - 1)), PR_line = 1 + (PR_des-1)*Nc^2
-Efficiency: eta = fe * eta_des * (1 - a_pr*(PR/PR_line - 1)^2 - a_n*(Nc - 1)^2)
+Axial compressor with a simple analytic map and variable inlet guide vanes.
+Speed line: Wc = fc * W_des * f_igv * Nc * (1 + k_w*(PR_line - PR_m)/(PR_des - 1)), PR_line = 1 + (PR_des-1)*Nc^2
+Efficiency: eta = fe * eta_des * (1 - a_pr*(PR_m/PR_line - 1)^2 - a_n*(Nc - 1)^2 - k_eta*igv^2)
+Closing the vanes by igv degrees scales the flow by f_igv = 1 - k_igv*igv and moves the speed line
+to lower pressure ratio by the same factor: PR_m = 1 + (PR - 1)/f_igv.
 Health inputs fc (flow capacity) and fe (efficiency) are 1.0 when healthy.
 
 ## Parameters:
 
 | Name         | Description                         | Units  |   Default value |
 | ------------ | ----------------------------------- | ------ | --------------- |
-| `W_des`         |                          | kg/s  |   130.0 |
-| `PR_des`         |                          | --  |   15.0 |
-| `eta_des`         |                          | --  |   0.86 |
+| `W_des`         |                          | kg/s  |   600.0 |
+| `PR_des`         |                          | --  |   18.0 |
+| `eta_des`         |                          | --  |   0.88 |
 | `N_des`         |                          | rad/s  |   314.159 |
 | `T_ref`         |                          | K  |   288.15 |
 | `p_ref`         |                          | Pa  |   101325.0 |
 | `k_w`         |                          | --  |   0.25 |
 | `a_pr`         |                          | --  |   1.0 |
 | `a_n`         |                          | --  |   1.0 |
-| `cp`         |                          | J/(kg.K)  |   1004.5 |
-| `R_gas`         |                          | J/(kg.K)  |   287.05 |
+| `k_igv`         | Flow reduction per degree of vane closure                         | --  |   0.01 |
+| `k_eta`         | Efficiency reduction per degree squared of vane closure                         | --  |   1.0e-4 |
 
 ## Connectors
 
- * `port_a` - Gas-path port for a calorically perfect ideal gas, staggered-grid formulation.
+ * `port_a` - Gas-path port for an ideal gas, staggered-grid formulation.
 Pressure and temperature are set by volumes (or boundaries); mass and enthalpy flow
 are set by flow elements. Flow variables are positive when entering the component. ([`GasPort`](@ref))
- * `port_b` - Gas-path port for a calorically perfect ideal gas, staggered-grid formulation.
+ * `port_b` - Gas-path port for an ideal gas, staggered-grid formulation.
 Pressure and temperature are set by volumes (or boundaries); mass and enthalpy flow
 are set by flow elements. Flow variables are positive when entering the component. ([`GasPort`](@ref))
  * `spline` - This connector represents a rotational spline with angle and torque as the potential and flow variables, respectively. ([`Spline`](@ref))
  * `fc` - This connector represents a real signal as an input to a component ([`RealInput`](@ref))
  * `fe` - This connector represents a real signal as an input to a component ([`RealInput`](@ref))
+ * `igv` - This connector represents a real signal as an input to a component ([`RealInput`](@ref))
 
 ## Variables
 
@@ -47,14 +50,18 @@ are set by flow elements. Flow variables are positive when entering the componen
 | `w`         |                          | rad/s  |
 | `Nc`         |                          | --  |
 | `PR`         |                          | --  |
+| `f_igv`         |                          | --  |
+| `PR_m`         |                          | --  |
 | `PR_line`         |                          | --  |
 | `Wc`         |                          | --  |
 | `W`         |                          | kg/s  |
 | `eta`         |                          | --  |
+| `h_in`         |                          | J/kg  |
+| `h_out`         |                          | J/kg  |
 | `T_out`         |                          | K  |
 | `P_shaft`         |                          | W  |
 """
-@component function Compressor(; name = nothing, var"W_des"=Float64(130.0), var"PR_des"=Float64(15.0), var"eta_des"=0.86, var"N_des"=314.159, var"T_ref"=288.15, var"p_ref"=Float64(101325.0), var"k_w"=0.25, var"a_pr"=Float64(1.0), var"a_n"=Float64(1.0), var"cp"=1004.5, var"R_gas"=287.05, __overrides = Dict{String, Any}())
+@component function Compressor(; name = nothing, var"W_des"=Float64(600.0), var"PR_des"=Float64(18.0), var"eta_des"=0.88, var"N_des"=314.159, var"T_ref"=288.15, var"p_ref"=Float64(101325.0), var"k_w"=0.25, var"a_pr"=Float64(1.0), var"a_n"=Float64(1.0), var"k_igv"=0.01, var"k_eta"=0.0001, __overrides = Dict{String, Any}())
   isnothing(name) && throw(ArgumentError("""
     The `name` keyword must be provided. Please consider using the `@named` macro,
     like so:
@@ -82,8 +89,8 @@ are set by flow elements. Flow variables are positive when entering the componen
   haskey(__overrides, "k_w") && (k_w = pop!(__overrides, "k_w"))
   haskey(__overrides, "a_pr") && (a_pr = pop!(__overrides, "a_pr"))
   haskey(__overrides, "a_n") && (a_n = pop!(__overrides, "a_n"))
-  haskey(__overrides, "cp") && (cp = pop!(__overrides, "cp"))
-  haskey(__overrides, "R_gas") && (R_gas = pop!(__overrides, "R_gas"))
+  haskey(__overrides, "k_igv") && (k_igv = pop!(__overrides, "k_igv"))
+  haskey(__overrides, "k_eta") && (k_eta = pop!(__overrides, "k_eta"))
 
   ### Structural Parameters (functions)
 
@@ -125,27 +132,32 @@ are set by flow elements. Flow variables are positive when entering the componen
   __local__a_n = a_n
   append!(__params, @parameters (a_n::Real))
   __dyad_seed_parameter!(__initial_conditions, __bindings, a_n, __local__a_n)
-  __local__cp = cp
-  append!(__params, @parameters (cp::Real))
-  __dyad_seed_parameter!(__initial_conditions, __bindings, cp, __local__cp)
-  __local__R_gas = R_gas
-  append!(__params, @parameters (R_gas::Real))
-  __dyad_seed_parameter!(__initial_conditions, __bindings, R_gas, __local__R_gas)
+  __local__k_igv = k_igv
+  append!(__params, @parameters (k_igv::Real), [description = "Flow reduction per degree of vane closure"])
+  __dyad_seed_parameter!(__initial_conditions, __bindings, k_igv, __local__k_igv)
+  __local__k_eta = k_eta
+  append!(__params, @parameters (k_eta::Real), [description = "Efficiency reduction per degree squared of vane closure"])
+  __dyad_seed_parameter!(__initial_conditions, __bindings, k_eta, __local__k_eta)
 
   ### Final Parameters (assignments)
 
   ### Final Path Parameters
   append!(__vars, @variables (fc(t)::Real), [input = true])
   append!(__vars, @variables (fe(t)::Real), [input = true])
+  append!(__vars, @variables (igv(t)::Real), [input = true])
 
   ### Variables (declarations)
   append!(__vars, @variables (w(t)::Real))
   append!(__vars, @variables (Nc(t)::Real))
   append!(__vars, @variables (PR(t)::Real))
+  append!(__vars, @variables (f_igv(t)::Real))
+  append!(__vars, @variables (PR_m(t)::Real))
   append!(__vars, @variables (PR_line(t)::Real))
   append!(__vars, @variables (Wc(t)::Real))
   append!(__vars, @variables (W(t)::Real))
   append!(__vars, @variables (eta(t)::Real))
+  append!(__vars, @variables (h_in(t)::Real))
+  append!(__vars, @variables (h_out(t)::Real))
   append!(__vars, @variables (T_out(t)::Real))
   append!(__vars, @variables (P_shaft(t)::Real))
 
@@ -159,6 +171,12 @@ are set by flow elements. Flow variables are positive when entering the componen
   __ovr_PR = pop!(__overrides, "PR", nothing); isnothing(__ovr_PR) || push!(__eqs, PR ~ __ovr_PR)
   __ovr_PR__initial = pop!(__overrides, "PR.initial", nothing); isnothing(__ovr_PR__initial) || (__initial_conditions[PR] = __ovr_PR__initial)
   __ovr_PR__guess = pop!(__overrides, "PR.guess", nothing)
+  __ovr_f_igv = pop!(__overrides, "f_igv", nothing); isnothing(__ovr_f_igv) || push!(__eqs, f_igv ~ __ovr_f_igv)
+  __ovr_f_igv__initial = pop!(__overrides, "f_igv.initial", nothing); isnothing(__ovr_f_igv__initial) || (__initial_conditions[f_igv] = __ovr_f_igv__initial)
+  __ovr_f_igv__guess = pop!(__overrides, "f_igv.guess", nothing)
+  __ovr_PR_m = pop!(__overrides, "PR_m", nothing); isnothing(__ovr_PR_m) || push!(__eqs, PR_m ~ __ovr_PR_m)
+  __ovr_PR_m__initial = pop!(__overrides, "PR_m.initial", nothing); isnothing(__ovr_PR_m__initial) || (__initial_conditions[PR_m] = __ovr_PR_m__initial)
+  __ovr_PR_m__guess = pop!(__overrides, "PR_m.guess", nothing)
   __ovr_PR_line = pop!(__overrides, "PR_line", nothing); isnothing(__ovr_PR_line) || push!(__eqs, PR_line ~ __ovr_PR_line)
   __ovr_PR_line__initial = pop!(__overrides, "PR_line.initial", nothing); isnothing(__ovr_PR_line__initial) || (__initial_conditions[PR_line] = __ovr_PR_line__initial)
   __ovr_PR_line__guess = pop!(__overrides, "PR_line.guess", nothing)
@@ -171,6 +189,12 @@ are set by flow elements. Flow variables are positive when entering the componen
   __ovr_eta = pop!(__overrides, "eta", nothing); isnothing(__ovr_eta) || push!(__eqs, eta ~ __ovr_eta)
   __ovr_eta__initial = pop!(__overrides, "eta.initial", nothing); isnothing(__ovr_eta__initial) || (__initial_conditions[eta] = __ovr_eta__initial)
   __ovr_eta__guess = pop!(__overrides, "eta.guess", nothing)
+  __ovr_h_in = pop!(__overrides, "h_in", nothing); isnothing(__ovr_h_in) || push!(__eqs, h_in ~ __ovr_h_in)
+  __ovr_h_in__initial = pop!(__overrides, "h_in.initial", nothing); isnothing(__ovr_h_in__initial) || (__initial_conditions[h_in] = __ovr_h_in__initial)
+  __ovr_h_in__guess = pop!(__overrides, "h_in.guess", nothing)
+  __ovr_h_out = pop!(__overrides, "h_out", nothing); isnothing(__ovr_h_out) || push!(__eqs, h_out ~ __ovr_h_out)
+  __ovr_h_out__initial = pop!(__overrides, "h_out.initial", nothing); isnothing(__ovr_h_out__initial) || (__initial_conditions[h_out] = __ovr_h_out__initial)
+  __ovr_h_out__guess = pop!(__overrides, "h_out.guess", nothing)
   __ovr_T_out = pop!(__overrides, "T_out", nothing); isnothing(__ovr_T_out) || push!(__eqs, T_out ~ __ovr_T_out)
   __ovr_T_out__initial = pop!(__overrides, "T_out.initial", nothing); isnothing(__ovr_T_out__initial) || (__initial_conditions[T_out] = __ovr_T_out__initial)
   __ovr_T_out__guess = pop!(__overrides, "T_out.guess", nothing)
@@ -193,10 +217,14 @@ are set by flow elements. Flow variables are positive when entering the componen
   isnothing(__ovr_w__guess) || (__guesses[w] = __ovr_w__guess)
   isnothing(__ovr_Nc__guess) || (__guesses[Nc] = __ovr_Nc__guess)
   isnothing(__ovr_PR__guess) || (__guesses[PR] = __ovr_PR__guess)
+  isnothing(__ovr_f_igv__guess) || (__guesses[f_igv] = __ovr_f_igv__guess)
+  isnothing(__ovr_PR_m__guess) || (__guesses[PR_m] = __ovr_PR_m__guess)
   isnothing(__ovr_PR_line__guess) || (__guesses[PR_line] = __ovr_PR_line__guess)
   isnothing(__ovr_Wc__guess) || (__guesses[Wc] = __ovr_Wc__guess)
   isnothing(__ovr_W__guess) || (__guesses[W] = __ovr_W__guess)
   isnothing(__ovr_eta__guess) || (__guesses[eta] = __ovr_eta__guess)
+  isnothing(__ovr_h_in__guess) || (__guesses[h_in] = __ovr_h_in__guess)
+  isnothing(__ovr_h_out__guess) || (__guesses[h_out] = __ovr_h_out__guess)
   isnothing(__ovr_T_out__guess) || (__guesses[T_out] = __ovr_T_out__guess)
   isnothing(__ovr_P_shaft__guess) || (__guesses[P_shaft] = __ovr_P_shaft__guess)
 
@@ -209,16 +237,20 @@ are set by flow elements. Flow variables are positive when entering the componen
   push!(__eqs, w ~ ModelingToolkit.D_nounits(spline.phi))
   push!(__eqs, Nc ~ (w / N_des) / sqrt(port_a.T / T_ref))
   push!(__eqs, PR ~ port_b.p / port_a.p)
+  push!(__eqs, f_igv ~ 1 - k_igv * igv)
+  push!(__eqs, PR_m ~ 1 + (PR - 1) / f_igv)
   push!(__eqs, PR_line ~ 1 + (PR_des - 1) * Nc ^ 2)
-  push!(__eqs, Wc ~ fc * W_des * Nc * (1 + k_w * (PR_line - PR) / (PR_des - 1)))
+  push!(__eqs, Wc ~ fc * W_des * f_igv * Nc * (1 + k_w * (PR_line - PR_m) / (PR_des - 1)))
   push!(__eqs, W ~ Wc * (port_a.p / p_ref) / sqrt(port_a.T / T_ref))
-  push!(__eqs, eta ~ fe * eta_des * (1 - a_pr * (PR / PR_line - 1) ^ 2 - a_n * (Nc - 1) ^ 2))
-  push!(__eqs, T_out ~ port_a.T * (1 + (PR ^ (R_gas / cp) - 1) / eta))
-  push!(__eqs, P_shaft ~ W * cp * (T_out - port_a.T))
+  push!(__eqs, eta ~ fe * eta_des * (1 - a_pr * (PR_m / PR_line - 1) ^ 2 - a_n * (Nc - 1) ^ 2 - k_eta * igv ^ 2))
+  push!(__eqs, h_in ~ GasTurbineEngineComponents.gas_h(port_a.T, 0.0))
+  push!(__eqs, h_out ~ h_in + (GasTurbineEngineComponents.gas_h(GasTurbineEngineComponents.gas_T_isentropic(port_a.T, PR, 0.0), 0.0) - h_in) / eta)
+  push!(__eqs, T_out ~ GasTurbineEngineComponents.gas_T(h_out, 0.0))
+  push!(__eqs, P_shaft ~ W * (h_out - h_in))
   push!(__eqs, port_a.m_flow ~ W)
   push!(__eqs, port_b.m_flow ~ -W)
-  push!(__eqs, port_a.H_flow ~ W * cp * port_a.T)
-  push!(__eqs, port_b.H_flow ~ -(W * cp * T_out))
+  push!(__eqs, port_a.H_flow ~ W * h_in)
+  push!(__eqs, port_b.H_flow ~ -(W * h_out))
   # Absorbed power enters through the spline: tau*w = P_shaft (regularized at w = 0)
   push!(__eqs, spline.tau ~ P_shaft * w / (w ^ 2 + 1.0))
 

@@ -58,7 +58,10 @@ Open-loop engine: constant fuel flow with a +5 % fuel step at t = 30 s, healthy 
   push!(__systems, @named core = GasTurbineEngineComponents.GasTurbineCore(; __overrides = __sub_core_overrides))
   # Subcomponent fuel of type BlockComponents.Sources.Step
   __sub_fuel_overrides = __pop_subcomponent_overrides!(__overrides, "fuel")
-  push!(__systems, @named fuel = BlockComponents.Sources.Step(; offset=2.676783, height=0.1338, start_time=Float64(30.0), __overrides = __sub_fuel_overrides))
+  push!(__systems, @named fuel = BlockComponents.Sources.Step(; offset=13.24952, height=0.662476, start_time=Float64(30.0), __overrides = __sub_fuel_overrides))
+  # Subcomponent vanes of type BlockComponents.Sources.Constant
+  __sub_vanes_overrides = __pop_subcomponent_overrides!(__overrides, "vanes")
+  push!(__systems, @named vanes = BlockComponents.Sources.Constant(; k=Float64(0.0), __overrides = __sub_vanes_overrides))
   # Subcomponent weather of type GasTurbineEngineComponents.Weather
   __sub_weather_overrides = __pop_subcomponent_overrides!(__overrides, "weather")
   push!(__systems, @named weather = GasTurbineEngineComponents.Weather(; __overrides = __sub_weather_overrides))
@@ -87,6 +90,7 @@ Open-loop engine: constant fuel flow with a +5 % fuel step at t = 30 s, healthy 
 
   ### Equations
   push!(__eqs, connect(fuel.y, core.Wf))
+  push!(__eqs, connect(vanes.y, core.igv))
   push!(__eqs, connect(weather.p, core.p_amb))
   push!(__eqs, connect(weather.T, core.T_amb))
   push!(__eqs, connect(h1.y, core.hc_flow))

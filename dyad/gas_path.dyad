@@ -1,5 +1,5 @@
 """
-Gas-path port for a calorically perfect ideal gas, staggered-grid formulation.
+Gas-path port for an ideal gas, staggered-grid formulation.
 Pressure and temperature are set by volumes (or boundaries); mass and enthalpy flow
 are set by flow elements. Flow variables are positive when entering the component.
 """
@@ -98,15 +98,15 @@ end
 
 """
 Lumped gas volume with mass and energy balance. States are pressure and temperature.
-U = m*cv*T = cv*p*V/R  and  m = p*V/(R*T).
+m = p*V/(R*T) and U = m*(h(T) - R*T), with cp and h from the gas properties at fuel-air ratio far.
 Source terms m_src and Q_src are set by extending components.
 """
 partial component PartialVolume
   port_a = GasPort() {^port_a}
   port_b = GasPort() {^port_b}
   parameter V::Volume = 1.0
-  parameter cp::SpecificHeatCapacity = 1004.5
-  parameter R_gas::SpecificHeatCapacity = 287.05
+  "Fuel-air ratio of the gas (0 = air)"
+  parameter far::Real = 0.0
   parameter p0::Pressure = 101325.0
   parameter T0::Temperature = 288.15
   variable p::Pressure
@@ -116,6 +116,8 @@ partial component PartialVolume
   variable m_src::MassFlowRate
   "Heat source (e.g. heat release)"
   variable Q_src::HeatFlowRate
+  "Net mass flow into the volume"
+  variable m_net::MassFlowRate
 relations
   initial p = p0
   initial T = T0
@@ -123,11 +125,12 @@ relations
   port_b.p = p
   port_a.T = T
   port_b.T = T
-  m = p * V / (R_gas * T)
-  "Energy balance (U = cv*p*V/R)"
-  (cp - R_gas) * V / R_gas * der(p) = port_a.H_flow + port_b.H_flow + Q_src
+  m = p * V / (GasTurbineEngineComponents.gas_R(far) * T)
+  m_net = port_a.m_flow + port_b.m_flow + m_src
   "Mass balance, expanded in p and T"
-  V / (R_gas * T) * der(p) - p * V / (R_gas * T ^ 2) * der(T) = port_a.m_flow + port_b.m_flow + m_src
+  m * (der(p) / p - der(T) / T) = m_net
+  "Energy balance"
+  m * (GasTurbineEngineComponents.gas_cp(T, far) - GasTurbineEngineComponents.gas_R(far)) * der(T) = port_a.H_flow + port_b.H_flow + Q_src - m_net * (GasTurbineEngineComponents.gas_h(T, far) - GasTurbineEngineComponents.gas_R(far) * T)
 metadata {
   "Dyad": {"icons": {"default": "dyad://GasTurbineEngineComponents/Plenum.svg"}},
   "_links": {
@@ -150,15 +153,16 @@ end
 
 """
 Combustor: hot-gas volume with fuel mass addition and heat release.
-Fuel mass flow is a signal input [kg/s].
+Fuel mass flow is a signal input [kg/s]. The volume includes the first turbine nozzle, so nozzle
+cooling air connects to port_a and T is the turbine inlet temperature after that air has mixed in.
 """
 component Combustor
-  extends PartialVolume(cp = 1150.0, V = 4.0, p0 = 1.45908e6, T0 = 1450.0)
+  extends PartialVolume(V = 18.0, far = 0.0242665, p0 = 1.750896e6, T0 = 1623.15)
   Wf = RealInput() {^Wf}
   "Fuel lower heating value"
   parameter LHV::SpecificEnergy = 50.0e6
   "Combustion efficiency"
-  parameter eta_b::Real = 0.99
+  parameter eta_b::Real = 0.995
   variable Q_rel::HeatFlowRate
 relations
   m_src = Wf
@@ -174,33 +178,35 @@ end
 
 """
 Quadratic pressure loss (duct, liner, stack), isenthalpic.
-W = W_nom * sqrt(rho_up/rho_nom) * regsqrt(dp/dp_nom)
+W = W_nom * sqrt(rho_up/rho_nom) * regsqrt(dp/dp_nom), with rho_nom the density at p_nom and T_nom
 """
 component PressureLoss
   port_a = GasPort() {^port_a}
   port_b = GasPort() {^port_b}
-  parameter W_nom::MassFlowRate = 130.0
-  parameter dp_nom::Pressure = 60795.0
-  parameter rho_nom::Density = 7.79
-  parameter cp::SpecificHeatCapacity = 1004.5
-  parameter R_gas::SpecificHeatCapacity = 287.05
+  parameter W_nom::MassFlowRate = 492.0
+  parameter dp_nom::Pressure = 72954.0
+  "Upstream pressure and temperature at the nominal flow"
+  parameter p_nom::Pressure = 1.82385e6
+  parameter T_nom::Temperature = 695.538
+  "Fuel-air ratio of the gas (0 = air)"
+  parameter far::Real = 0.0
   "Regularization width (normalized dp)"
   parameter delta::Real = 1.0e-3
   variable W::MassFlowRate
   variable dp::Pressure
   variable x::Real
+  variable p_up::Pressure
   variable T_up::Temperature
-  variable rho_up::Density
 relations
   dp = port_a.p - port_b.p
   x = dp / dp_nom
+  p_up = ifelse(dp >= 0, port_a.p, port_b.p)
   T_up = ifelse(dp >= 0, port_a.T, port_b.T)
-  rho_up = ifelse(dp >= 0, port_a.p, port_b.p) / (R_gas * T_up)
-  W = W_nom * sqrt(rho_up / rho_nom) * x / (x ^ 2 + delta ^ 2) ^ 0.25
+  W = W_nom * sqrt(p_up / p_nom * T_nom / T_up) * x / (x ^ 2 + delta ^ 2) ^ 0.25
   port_a.m_flow = W
   port_b.m_flow = -W
-  port_a.H_flow = W * cp * T_up
-  port_b.H_flow = -W * cp * T_up
+  port_a.H_flow = W * GasTurbineEngineComponents.gas_h(T_up, far)
+  port_b.H_flow = -W * GasTurbineEngineComponents.gas_h(T_up, far)
 metadata {
   "Dyad": {"icons": {"default": "dyad://GasTurbineEngineComponents/PressureLoss.svg"}},
   "_links": {
@@ -211,9 +217,47 @@ metadata {
 end
 
 """
-Axial compressor with a simple analytic map.
-Speed line: Wc = fc * W_des * Nc * (1 + k_w*(PR_line - PR)/(PR_des - 1)), PR_line = 1 + (PR_des-1)*Nc^2
-Efficiency: eta = fe * eta_des * (1 - a_pr*(PR/PR_line - 1)^2 - a_n*(Nc - 1)^2)
+Cooling air taken from the compressor discharge and led past the combustor, isenthalpic.
+The flow follows the ellipse law through a fixed passage:
+W = W_nom * (p_a/p_nom) * sqrt(T_nom/T_a) * sqrt((1 - PR^-2)/(1 - PR_nom^-2)), PR = p_a/p_b
+"""
+component CoolingBleed
+  port_a = GasPort() {^port_a}
+  port_b = GasPort() {^port_b}
+  parameter W_nom::MassFlowRate = 54.0
+  parameter p_nom::Pressure = 1.82385e6
+  parameter T_nom::Temperature = 695.538
+  "Pressure ratio across the passage at the nominal flow"
+  parameter PR_nom::Real = 1.0416667
+  "Regularization of the ellipse-law square root"
+  parameter delta::Real = 1.0e-3
+  variable W::MassFlowRate
+  variable z::Real
+relations
+  z = (1 - (port_b.p / port_a.p) ^ 2) / (1 - 1 / PR_nom ^ 2)
+  W = W_nom * (port_a.p / p_nom) * sqrt(T_nom / port_a.T) * z / (z ^ 2 + delta ^ 2) ^ 0.25
+  port_a.m_flow = W
+  port_b.m_flow = -W
+  port_a.H_flow = W * GasTurbineEngineComponents.gas_h(port_a.T, 0.0)
+  port_b.H_flow = -W * GasTurbineEngineComponents.gas_h(port_a.T, 0.0)
+metadata {
+  "Dyad": {
+    "icons": {"default": "dyad://GasTurbineEngineComponents/CoolingBleed.svg"},
+    "labels": [{"label": "$(instance)", "x": 500, "y": 1060, "rot": 0}]
+  },
+  "_links": {
+    "port_a": {"Dyad": {"placement": {"icon": {"iconName": "port_a", "x1": -50, "y1": 450, "x2": 50, "y2": 550}}}},
+    "port_b": {"Dyad": {"placement": {"icon": {"iconName": "port_b", "x1": 950, "y1": 450, "x2": 1050, "y2": 550}}}}
+  }
+}
+end
+
+"""
+Axial compressor with a simple analytic map and variable inlet guide vanes.
+Speed line: Wc = fc * W_des * f_igv * Nc * (1 + k_w*(PR_line - PR_m)/(PR_des - 1)), PR_line = 1 + (PR_des-1)*Nc^2
+Efficiency: eta = fe * eta_des * (1 - a_pr*(PR_m/PR_line - 1)^2 - a_n*(Nc - 1)^2 - k_eta*igv^2)
+Closing the vanes by igv degrees scales the flow by f_igv = 1 - k_igv*igv and moves the speed line
+to lower pressure ratio by the same factor: PR_m = 1 + (PR - 1)/f_igv.
 Health inputs fc (flow capacity) and fe (efficiency) are 1.0 when healthy.
 """
 component Compressor
@@ -222,40 +266,52 @@ component Compressor
   spline = Spline() {^spline}
   fc = RealInput() {^fc}
   fe = RealInput() {^fe}
-  parameter W_des::MassFlowRate = 130.0
-  parameter PR_des::Real = 15.0
-  parameter eta_des::Real = 0.86
+  "Inlet guide vane closure [deg], 0 = fully open"
+  igv = RealInput() {^igv}
+  parameter W_des::MassFlowRate = 600.0
+  parameter PR_des::Real = 18.0
+  parameter eta_des::Real = 0.88
   parameter N_des::AngularVelocity = 314.159
   parameter T_ref::Temperature = 288.15
   parameter p_ref::Pressure = 101325.0
   parameter k_w::Real = 0.25
   parameter a_pr::Real = 1.0
   parameter a_n::Real = 1.0
-  parameter cp::SpecificHeatCapacity = 1004.5
-  parameter R_gas::SpecificHeatCapacity = 287.05
+  "Flow reduction per degree of vane closure"
+  parameter k_igv::Real = 0.01
+  "Efficiency reduction per degree squared of vane closure"
+  parameter k_eta::Real = 1.0e-4
   variable w::AngularVelocity
   variable Nc::Real
   variable PR::Real
+  variable f_igv::Real
+  variable PR_m::Real
   variable PR_line::Real
   variable Wc::Real
   variable W::MassFlowRate
   variable eta::Real
+  variable h_in::SpecificEnthalpy
+  variable h_out::SpecificEnthalpy
   variable T_out::Temperature
   variable P_shaft::Power
 relations
   w = der(spline.phi)
   Nc = (w / N_des) / sqrt(port_a.T / T_ref)
   PR = port_b.p / port_a.p
+  f_igv = 1 - k_igv * igv
+  PR_m = 1 + (PR - 1) / f_igv
   PR_line = 1 + (PR_des - 1) * Nc ^ 2
-  Wc = fc * W_des * Nc * (1 + k_w * (PR_line - PR) / (PR_des - 1))
+  Wc = fc * W_des * f_igv * Nc * (1 + k_w * (PR_line - PR_m) / (PR_des - 1))
   W = Wc * (port_a.p / p_ref) / sqrt(port_a.T / T_ref)
-  eta = fe * eta_des * (1 - a_pr * (PR / PR_line - 1) ^ 2 - a_n * (Nc - 1) ^ 2)
-  T_out = port_a.T * (1 + (PR ^ (R_gas / cp) - 1) / eta)
-  P_shaft = W * cp * (T_out - port_a.T)
+  eta = fe * eta_des * (1 - a_pr * (PR_m / PR_line - 1) ^ 2 - a_n * (Nc - 1) ^ 2 - k_eta * igv ^ 2)
+  h_in = GasTurbineEngineComponents.gas_h(port_a.T, 0.0)
+  h_out = h_in + (GasTurbineEngineComponents.gas_h(GasTurbineEngineComponents.gas_T_isentropic(port_a.T, PR, 0.0), 0.0) - h_in) / eta
+  T_out = GasTurbineEngineComponents.gas_T(h_out, 0.0)
+  P_shaft = W * (h_out - h_in)
   port_a.m_flow = W
   port_b.m_flow = -W
-  port_a.H_flow = W * cp * port_a.T
-  port_b.H_flow = -W * cp * T_out
+  port_a.H_flow = W * h_in
+  port_b.H_flow = -W * h_out
   "Absorbed power enters through the spline: tau*w = P_shaft (regularized at w = 0)"
   spline.tau = P_shaft * w / (w ^ 2 + 1.0)
 metadata {
@@ -268,7 +324,8 @@ metadata {
     "port_b": {"Dyad": {"placement": {"icon": {"iconName": "port_b", "x1": 950, "y1": 450, "x2": 1050, "y2": 550}}}},
     "spline": {"Dyad": {"placement": {"icon": {"iconName": "spline_a", "x1": 450, "y1": 950, "x2": 550, "y2": 1050}}}},
     "fc": {"Dyad": {"placement": {"icon": {"iconName": "input", "x1": 200, "y1": -100, "x2": 300, "y2": 0, "rot": 90}}}},
-    "fe": {"Dyad": {"placement": {"icon": {"iconName": "input", "x1": 700, "y1": -100, "x2": 800, "y2": 0, "rot": 90}}}}
+    "fe": {"Dyad": {"placement": {"icon": {"iconName": "input", "x1": 700, "y1": -100, "x2": 800, "y2": 0, "rot": 90}}}},
+    "igv": {"Dyad": {"placement": {"icon": {"iconName": "input", "x1": 150, "y1": 1000, "x2": 250, "y2": 1100, "rot": 270}}}}
   }
 }
 end
@@ -282,11 +339,11 @@ component SyncGenerator
   spline = Spline() {^spline}
   "Electrical power delivered to the grid [W]"
   P_out = RealOutput() {^P_out}
-  parameter P_max::Power = 100.0e6
+  parameter P_max::Power = 550.0e6
   parameter w_s::AngularVelocity = 314.159
-  parameter D::RotationalDampingConstant = 25000.0
+  parameter D::RotationalDampingConstant = 137500.0
   parameter eta_gen::Real = 0.985
-  parameter delta0::Angle = 0.45
+  parameter delta0::Angle = 0.48
   variable w::AngularVelocity
   variable delta::Angle
   variable tau_e::Torque
@@ -312,22 +369,25 @@ end
 """
 Turbine with Stodola ellipse-law swallowing capacity and isentropic efficiency.
 W = ft * W_des * (p_in/p_in_des) * sqrt(T_in_des/T_in) * sqrt((1 - PR^-2)/(1 - PR_des^-2))
+Rotor cooling air enters at the cooling port, does no work and mixes with the gas at the exit. The
+port pressure is the geometric mean of inlet and exit, which stands for injection along the stages.
 Health inputs ft (flow capacity) and fe (efficiency) are 1.0 when healthy.
 """
 component Turbine
   port_a = GasPort() {^port_a}
   port_b = GasPort() {^port_b}
+  cooling = GasPort() {^cooling}
   spline = Spline() {^spline}
   ft = RealInput() {^ft}
   fe = RealInput() {^fe}
-  parameter W_des::MassFlowRate = 132.677
-  parameter p_in_des::Pressure = 1.45908e6
-  parameter T_in_des::Temperature = 1450.0
-  parameter PR_des::Real = 13.9192
-  parameter eta_des::Real = 0.89
+  parameter W_des::MassFlowRate = 559.24952
+  parameter p_in_des::Pressure = 1.750896e6
+  parameter T_in_des::Temperature = 1623.15
+  parameter PR_des::Real = 16.703038
+  parameter eta_des::Real = 0.919584
   parameter a_pr::Real = 0.3
-  parameter cp::SpecificHeatCapacity = 1150.0
-  parameter R_gas::SpecificHeatCapacity = 287.05
+  "Fuel-air ratio of the hot gas"
+  parameter far::Real = 0.0242665
   "Regularization of the ellipse-law square root"
   parameter delta::Real = 1.0e-3
   variable w::AngularVelocity
@@ -335,6 +395,9 @@ component Turbine
   variable z::Real
   variable W::MassFlowRate
   variable eta::Real
+  variable h_in::SpecificEnthalpy
+  variable h_out::SpecificEnthalpy
+  "Temperature after the expansion, before the cooling air mixes in"
   variable T_out::Temperature
   variable P_shaft::Power
 relations
@@ -343,12 +406,16 @@ relations
   z = (1 - 1 / PR ^ 2) / (1 - 1 / PR_des ^ 2)
   W = ft * W_des * (port_a.p / p_in_des) * sqrt(T_in_des / port_a.T) * z / (z ^ 2 + delta ^ 2) ^ 0.25
   eta = fe * eta_des * (1 - a_pr * (PR / PR_des - 1) ^ 2)
-  T_out = port_a.T * (1 - eta * (1 - PR ^ (-R_gas / cp)))
-  P_shaft = W * cp * (port_a.T - T_out)
+  h_in = GasTurbineEngineComponents.gas_h(port_a.T, far)
+  h_out = h_in - eta * (h_in - GasTurbineEngineComponents.gas_h(GasTurbineEngineComponents.gas_T_isentropic(port_a.T, 1 / PR, far), far))
+  T_out = GasTurbineEngineComponents.gas_T(h_out, far)
+  P_shaft = W * (h_in - h_out)
+  cooling.p = sqrt(port_a.p * port_b.p)
+  cooling.T = port_b.T
   port_a.m_flow = W
-  port_b.m_flow = -W
-  port_a.H_flow = W * cp * port_a.T
-  port_b.H_flow = -W * cp * T_out
+  port_b.m_flow = -(W + cooling.m_flow)
+  port_a.H_flow = W * h_in
+  port_b.H_flow = -(W * h_out + cooling.H_flow)
   "Delivered power leaves through the spline: tau*w = -P_shaft (regularized at w = 0)"
   spline.tau = -P_shaft * w / (w ^ 2 + 1.0)
 metadata {
@@ -359,6 +426,7 @@ metadata {
   "_links": {
     "port_a": {"Dyad": {"placement": {"icon": {"iconName": "port_a", "x1": -50, "y1": 450, "x2": 50, "y2": 550}}}},
     "port_b": {"Dyad": {"placement": {"icon": {"iconName": "port_b", "x1": 950, "y1": 450, "x2": 1050, "y2": 550}}}},
+    "cooling": {"Dyad": {"placement": {"icon": {"iconName": "port_a", "x1": 150, "y1": 950, "x2": 250, "y2": 1050}}}},
     "spline": {"Dyad": {"placement": {"icon": {"iconName": "spline_a", "x1": 450, "y1": 950, "x2": 550, "y2": 1050}}}},
     "ft": {"Dyad": {"placement": {"icon": {"iconName": "input", "x1": 200, "y1": -100, "x2": 300, "y2": 0, "rot": 90}}}},
     "fe": {"Dyad": {"placement": {"icon": {"iconName": "input", "x1": 700, "y1": -100, "x2": 800, "y2": 0, "rot": 90}}}}

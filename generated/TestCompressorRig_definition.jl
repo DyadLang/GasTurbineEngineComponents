@@ -5,7 +5,7 @@
 
 
 @doc Markdown.doc"""
-   TestCompressorRig(; name, fc_val, fe_val, __overrides)
+   TestCompressorRig(; name, fc_val, fe_val, igv_val, __overrides)
 
 Compressor test rig: ambient -> compressor -> discharge plenum -> throttle -> ambient.
 Shaft held at design speed. The throttle is sized so the design point is the steady state.
@@ -16,8 +16,9 @@ Shaft held at design speed. The throttle is sized so the design point is the ste
 | ------------ | ----------------------------------- | ------ | --------------- |
 | `fc_val`         |                          | --  |   1.0 |
 | `fe_val`         |                          | --  |   1.0 |
+| `igv_val`         |                          | --  |   0.0 |
 """
-@component function TestCompressorRig(; name = nothing, var"fc_val"=Float64(1.0), var"fe_val"=Float64(1.0), __overrides = Dict{String, Any}())
+@component function TestCompressorRig(; name = nothing, var"fc_val"=Float64(1.0), var"fe_val"=Float64(1.0), var"igv_val"=Float64(0.0), __overrides = Dict{String, Any}())
   isnothing(name) && throw(ArgumentError("""
     The `name` keyword must be provided. Please consider using the `@named` macro,
     like so:
@@ -38,6 +39,7 @@ Shaft held at design speed. The throttle is sized so the design point is the ste
   ### Keyword argument overrides
   haskey(__overrides, "fc_val") && (fc_val = pop!(__overrides, "fc_val"))
   haskey(__overrides, "fe_val") && (fe_val = pop!(__overrides, "fe_val"))
+  haskey(__overrides, "igv_val") && (igv_val = pop!(__overrides, "igv_val"))
 
   ### Structural Parameters (functions)
 
@@ -58,6 +60,9 @@ Shaft held at design speed. The throttle is sized so the design point is the ste
   __local__fe_val = fe_val
   append!(__params, @parameters (fe_val::Real))
   __dyad_seed_parameter!(__initial_conditions, __bindings, fe_val, __local__fe_val)
+  __local__igv_val = igv_val
+  append!(__params, @parameters (igv_val::Real))
+  __dyad_seed_parameter!(__initial_conditions, __bindings, igv_val, __local__igv_val)
 
   ### Final Parameters (assignments)
 
@@ -79,10 +84,10 @@ Shaft held at design speed. The throttle is sized so the design point is the ste
   push!(__systems, @named comp = GasTurbineEngineComponents.Compressor(; __overrides = __sub_comp_overrides))
   # Subcomponent plenum of type GasTurbineEngineComponents.Plenum
   __sub_plenum_overrides = __pop_subcomponent_overrides!(__overrides, "plenum")
-  push!(__systems, @named plenum = GasTurbineEngineComponents.Plenum(; V=Float64(8.0), p0=Float64(1400000.0), T0=Float64(650.0), __overrides = __sub_plenum_overrides))
+  push!(__systems, @named plenum = GasTurbineEngineComponents.Plenum(; V=Float64(37.0), p0=Float64(1700000.0), T0=Float64(670.0), __overrides = __sub_plenum_overrides))
   # Subcomponent throttle of type GasTurbineEngineComponents.PressureLoss
   __sub_throttle_overrides = __pop_subcomponent_overrides!(__overrides, "throttle")
-  push!(__systems, @named throttle = GasTurbineEngineComponents.PressureLoss(; W_nom=Float64(130.0), dp_nom=Float64(1418550.0), rho_nom=7.791752, __overrides = __sub_throttle_overrides))
+  push!(__systems, @named throttle = GasTurbineEngineComponents.PressureLoss(; W_nom=Float64(600.0), dp_nom=Float64(1722525.0), __overrides = __sub_throttle_overrides))
   # Subcomponent outlet of type GasTurbineEngineComponents.AmbientSink
   __sub_outlet_overrides = __pop_subcomponent_overrides!(__overrides, "outlet")
   push!(__systems, @named outlet = GasTurbineEngineComponents.AmbientSink(; __overrides = __sub_outlet_overrides))
@@ -101,6 +106,9 @@ Shaft held at design speed. The throttle is sized so the design point is the ste
   # Subcomponent fe_sig of type BlockComponents.Sources.Constant
   __sub_fe_sig_overrides = __pop_subcomponent_overrides!(__overrides, "fe_sig")
   push!(__systems, @named fe_sig = BlockComponents.Sources.Constant(; k=fe_val, __overrides = __sub_fe_sig_overrides))
+  # Subcomponent igv_sig of type BlockComponents.Sources.Constant
+  __sub_igv_sig_overrides = __pop_subcomponent_overrides!(__overrides, "igv_sig")
+  push!(__systems, @named igv_sig = BlockComponents.Sources.Constant(; k=igv_val, __overrides = __sub_igv_sig_overrides))
 
   ### Check there are no unmatched overrides
   isempty(__overrides) || throw(ArgumentError("overrides: [$(join(keys(__overrides), ", "))] don't match names found in model. These names may exist in the model but could have been conditionally excluded. Override keys are dotted paths as written in Dyad source (e.g. inner.rate)."))
@@ -114,6 +122,7 @@ Shaft held at design speed. The throttle is sized so the design point is the ste
   __assertions = []
 
   ### Equations
+  push!(__eqs, connect(igv_sig.y, comp.igv))
   push!(__eqs, connect(inlet.port, comp.port_a))
   push!(__eqs, connect(comp.port_b, plenum.port_a))
   push!(__eqs, connect(plenum.port_b, throttle.port_a))
