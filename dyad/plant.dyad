@@ -1,0 +1,245 @@
+"Piecewise-linear dispatch (electrical power setpoint) profile: P0 plus five ramped changes."
+component LoadDispatch
+  y = RealOutput() {
+    "Dyad": {
+      "placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 450, "x2": 1100, "y2": 550}}
+    }
+  }
+  parameter P0::Power = 43.0e6
+  parameter T_ramp::Time = 120.0
+  parameter t1::Time = 300.0
+  parameter dP1::Power = -10.0e6
+  parameter t2::Time = 900.0
+  parameter dP2::Power = 6.0e6
+  parameter t3::Time = 1600.0
+  parameter dP3::Power = 5.0e6
+  parameter t4::Time = 2300.0
+  parameter dP4::Power = -9.0e6
+  parameter t5::Time = 3000.0
+  parameter dP5::Power = 7.0e6
+relations
+  y = P0 + dP1 * min(max((time - t1) / T_ramp, 0.0), 1.0) + dP2 * min(max((time - t2) / T_ramp, 0.0), 1.0) + dP3 * min(max((time - t3) / T_ramp, 0.0), 1.0) + dP4 * min(max((time - t4) / T_ramp, 0.0), 1.0) + dP5 * min(max((time - t5) / T_ramp, 0.0), 1.0)
+metadata {
+  "Dyad": {"icons": {"default": "dyad://GasTurbineEngineComponents/LoadDispatch.svg"}}
+}
+end
+
+"Gas-path service condition: health factors drifting linearly from 1.0 after t_on over t_dev."
+component ServiceCondition
+  y_cf = RealOutput() {
+    "Dyad": {
+      "placement": {
+        "icon": {
+          "iconName": "output",
+          "x1": 116.66666666666667,
+          "y1": 1000,
+          "x2": 216.66666666666667,
+          "y2": 1100,
+          "rot": 90
+        }
+      }
+    }
+  }
+  y_ce = RealOutput() {
+    "Dyad": {
+      "placement": {
+        "icon": {
+          "iconName": "output",
+          "x1": 283.33333333333333,
+          "y1": 1000,
+          "x2": 383.33333333333333,
+          "y2": 1100,
+          "rot": 90
+        }
+      }
+    }
+  }
+  y_tf = RealOutput() {
+    "Dyad": {
+      "placement": {
+        "icon": {
+          "iconName": "output",
+          "x1": 616.66666666666667,
+          "y1": 1000,
+          "x2": 716.66666666666667,
+          "y2": 1100,
+          "rot": 90
+        }
+      }
+    }
+  }
+  y_te = RealOutput() {
+    "Dyad": {
+      "placement": {
+        "icon": {
+          "iconName": "output",
+          "x1": 783.33333333333333,
+          "y1": 1000,
+          "x2": 883.33333333333333,
+          "y2": 1100,
+          "rot": 90
+        }
+      }
+    }
+  }
+  parameter t_on::Time = 1.0e9
+  parameter t_dev::Time = 1.0
+  parameter d_cf::Real = 0.0
+  parameter d_ce::Real = 0.0
+  parameter d_tf::Real = 0.0
+  parameter d_te::Real = 0.0
+  variable s::Real
+relations
+  s = min(max((time - t_on) / t_dev, 0.0), 1.0)
+  y_cf = 1.0 + d_cf * s
+  y_ce = 1.0 + d_ce * s
+  y_tf = 1.0 + d_tf * s
+  y_te = 1.0 + d_te * s
+metadata {
+  "Dyad": {
+    "icons": {"default": "dyad://GasTurbineEngineComponents/ServiceCondition.svg"},
+    "labels": [{"label": "$(instance)", "x": 500, "y": -60, "rot": 0}]
+  }
+}
+end
+
+"""
+Field unit: GasTurbineCore under closed-loop load control (PI + setpoint feed-forward -> fuel valve).
+Sensor outputs: shaft speed, CDP, CDT, EGT, electrical power, fuel flow, power setpoint.
+"""
+component GasTurbinePlant
+  y_N = RealOutput() {
+    "Dyad": {
+      "placement": {
+        "icon": {"iconName": "output", "x1": 1000, "y1": 50, "x2": 1100, "y2": 150},
+        "diagram": {"x1": 1550, "x2": 1650, "y1": 550, "y2": 650}
+      }
+    }
+  }
+  y_P3 = RealOutput() {
+    "Dyad": {
+      "placement": {
+        "icon": {"iconName": "output", "x1": 1000, "y1": 183, "x2": 1100, "y2": 283},
+        "diagram": {"x1": 1550, "x2": 1650, "y1": 600, "y2": 700}
+      }
+    }
+  }
+  y_T3 = RealOutput() {
+    "Dyad": {
+      "placement": {
+        "icon": {"iconName": "output", "x1": 1000, "y1": 317, "x2": 1100, "y2": 417},
+        "diagram": {"x1": 1550, "x2": 1650, "y1": 650, "y2": 750}
+      }
+    }
+  }
+  y_EGT = RealOutput() {
+    "Dyad": {
+      "placement": {
+        "icon": {"iconName": "output", "x1": 1000, "y1": 450, "x2": 1100, "y2": 550},
+        "diagram": {"x1": 1550, "x2": 1650, "y1": 700, "y2": 800}
+      }
+    }
+  }
+  y_Pe = RealOutput() {
+    "Dyad": {
+      "placement": {
+        "icon": {"iconName": "output", "x1": 1000, "y1": 583, "x2": 1100, "y2": 683},
+        "diagram": {"x1": 1550, "x2": 1650, "y1": 750, "y2": 850}
+      }
+    }
+  }
+  y_Wf = RealOutput() {
+    "Dyad": {
+      "placement": {
+        "icon": {"iconName": "output", "x1": 1000, "y1": 717, "x2": 1100, "y2": 817},
+        "diagram": {"x1": 900, "x2": 1000, "y1": -50, "y2": 50, "rot": 270}
+      }
+    }
+  }
+  y_Pset = RealOutput() {
+    "Dyad": {
+      "placement": {
+        "icon": {"iconName": "output", "x1": 1000, "y1": 850, "x2": 1100, "y2": 950},
+        "diagram": {"x1": 200, "x2": 300, "y1": -50, "y2": 50, "rot": 270}
+      }
+    }
+  }
+  core = GasTurbineCore() {
+    "Dyad": {"placement": {"diagram": {"x1": 1050, "x2": 1350, "y1": 550, "y2": 850}}}
+  }
+  dispatch = LoadDispatch() {
+    "Dyad": {"placement": {"diagram": {"x1": 100, "x2": 200, "y1": 650, "y2": 750}}}
+  }
+  ctrl = BlockComponents.Continuous.LimPID(with_D = false, k = 2.0e-8, Ti = 2.0, y_max = 3.3, y_min = 0.8) {
+    "Dyad": {"placement": {"diagram": {"x1": 550, "x2": 650, "y1": 650, "y2": 750}}}
+  }
+  ff = BlockComponents.Math.Gain(k = 6.2e-8) {
+    "Dyad": {"placement": {"diagram": {"x1": 350, "x2": 450, "y1": 400, "y2": 500}}}
+  }
+  valve = BlockComponents.Continuous.FirstOrder(T = 0.2) {
+    "Dyad": {"placement": {"diagram": {"x1": 800, "x2": 900, "y1": 650, "y2": 750}}}
+  }
+  service = ServiceCondition(t_on = 1430.0, t_dev = 360.0, d_tf = 0.02, d_te = -0.025) {
+    "Dyad": {"placement": {"diagram": {"x1": 1050, "x2": 1350, "y1": 150, "y2": 450}}}
+  }
+relations
+  connect(dispatch.y, ctrl.u_s, ff.u, y_Pset) {
+    "Dyad": {
+      "edges": [
+        {"S": 1, "M": [], "E": -1},
+        {"S": 2, "M": [{"x": 500, "y": 677}, {"x": 500, "y": 700}], "E": -1},
+        {"S": 3, "M": [{"x": 250, "y": 450}], "E": -1},
+        {"S": 4, "M": [], "E": -1}
+      ],
+      "junctions": [{"x": 250, "y": 700}],
+      "path": {}
+    }
+  }
+  connect(ff.y, ctrl.u_ff) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 600, "y": 450}], "E": 2}], "path": {}}}
+  connect(core.y_Pe, ctrl.u_m, y_Pe) {
+    "Dyad": {
+      "edges": [
+        {"S": 1, "M": [], "E": -1},
+        {"S": 2, "M": [], "E": -1},
+        {
+          "S": 3,
+          "M": [{"x": 500, "y": 723}, {"x": 500, "y": 950}, {"x": 1450, "y": 950}],
+          "E": -1
+        }
+      ],
+      "junctions": [{"x": 1450, "y": 800}],
+      "path": {}
+    }
+  }
+  connect(ctrl.y, valve.u) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(valve.y, core.Wf, y_Wf) {
+    "Dyad": {
+      "edges": [
+        {"S": 1, "M": [], "E": -1},
+        {"S": 2, "M": [], "E": -1},
+        {"S": 3, "M": [], "E": -1}
+      ],
+      "junctions": [{"x": 950, "y": 700}],
+      "path": {}
+    }
+  }
+  connect(service.y_cf, core.hc_flow) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(service.y_ce, core.hc_eff) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(service.y_tf, core.ht_flow) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(service.y_te, core.ht_eff) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(core.y_N, y_N) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(core.y_P3, y_P3) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(core.y_T3, y_T3) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(core.y_EGT, y_EGT) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  initial valve.x = 2.676783
+metadata {
+  "Dyad": {"icons": {"default": "dyad://GasTurbineEngineComponents/GasTurbinePlant.svg"}}
+}
+end
+
+"One-hour field run of the unit under load-following dispatch."
+analysis FieldRun
+  extends TransientAnalysis(stop = 3600.0, saveat = 1.0, abstol = 1.0e-8, reltol = 1.0e-8)
+  model = GasTurbinePlant()
+relations
+end

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000">
+  <defs>
+    <linearGradient id="c" x1="0" x2="0" y1="0" y2="1">
+      <stop offset="0" stop-color="#3f5f86"/>
+      <stop offset="0.45" stop-color="#cfe0f2"/>
+      <stop offset="1" stop-color="#3f5f86"/>
+    </linearGradient>
+    <linearGradient id="t" x1="0" x2="0" y1="0" y2="1">
+      <stop offset="0" stop-color="#8a3b12"/>
+      <stop offset="0.45" stop-color="#f6d2b8"/>
+      <stop offset="1" stop-color="#8a3b12"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="984" height="984" rx="40" fill="#f7f9fb" stroke="#2c3e50" stroke-width="16"/>
+  <rect x="70" y="80" width="300" height="200" fill="#fff" stroke="#84bfed" stroke-width="12"/>
+  <text x="220" y="210" font-family="Arial, Helvetica, sans-serif" font-size="110" font-weight="bold" fill="#5757db" text-anchor="middle">PI</text>
+  <path d="M370 180h120v230" fill="none" stroke="#00007f" stroke-width="12"/>
+  <path d="m490 440-30-50h60z" fill="#00007f"/>
+  <path d="M80 640h700" stroke="#555" stroke-width="26"/>
+  <path d="M80 450 300 530v220L80 830z" fill="url(#c)" stroke="#1f3550" stroke-width="12" stroke-linejoin="round"/>
+  <rect x="410" y="440" width="160" height="110" rx="30" fill="#e9d4c6" stroke="#4a2c1d" stroke-width="12"/>
+  <path d="M460 530 680 450v380L460 750z" fill="url(#t)" stroke="#5a2309" stroke-width="12" stroke-linejoin="round" opacity="0.95"/>
+  <circle cx="830" cy="640" r="110" fill="#e4ecd8" stroke="#3d5a1e" stroke-width="12"/>
+  <text x="830" y="680" font-family="Arial, Helvetica, sans-serif" font-size="120" font-weight="bold" fill="#3d5a1e" text-anchor="middle">G</text>
+  <path d="M640 80h60v330h-60z" fill="#7a7a7a" stroke="#444" stroke-width="8"/>
+  <text x="500" y="960" font-family="Arial, Helvetica, sans-serif" font-size="80" font-weight="bold" fill="#2c3e50" text-anchor="middle">GT POWER PLANT</text>
+</svg>

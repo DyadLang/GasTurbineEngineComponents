@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000">
+  <defs>
+    <linearGradient id="duct" x1="0" x2="0" y1="0" y2="1">
+      <stop offset="0" stop-color="#5d6f80"/>
+      <stop offset="0.4" stop-color="#e3eaf0"/>
+      <stop offset="1" stop-color="#5d6f80"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="330" width="1000" height="340" fill="url(#duct)" stroke="#2c3e50" stroke-width="14"/>
+  <path d="M470 250h60v190h-60zM470 560h60v190h-60z" fill="#2c3e50"/>
+  <path d="M120 500h230M650 500h230" stroke="#138d90" stroke-width="26"/>
+  <path d="m880 500-70-45v90z" fill="#138d90"/>
+  <text x="500" y="200" font-family="Arial, Helvetica, sans-serif" font-size="150" font-weight="bold" fill="#2c3e50" text-anchor="middle">Δp</text>
+</svg>

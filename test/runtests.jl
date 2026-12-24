@@ -1,0 +1,13 @@
+using GasTurbineEngineComponents
+using Test
+
+const GT = GasTurbineEngineComponents
+
+# Runs everything by default. The groups are independent, so they can also be run
+# separately, for example `Pkg.test(test_args = ["estimator"])`.
+const GROUPS = isempty(ARGS) ? ["rigs", "field_run", "estimator"] : ARGS
+
+include("../generated/tests.jl")
+for group in GROUPS
+    include("test_$group.jl")
+end

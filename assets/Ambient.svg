@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000">
+  <defs>
+    <radialGradient id="sky" cx="0.4" cy="0.35" r="0.75">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#9fd3f0"/>
+    </radialGradient>
+  </defs>
+  <circle cx="500" cy="500" r="440" fill="url(#sky)" stroke="#2f6f9f" stroke-width="16"/>
+  <path d="M190 360c60-50 120-50 180 0s120 50 180 0 120-50 180 0 80 30 90 20" fill="none" stroke="#2f6f9f" stroke-width="22" stroke-linecap="round"/>
+  <path d="M170 500c60-50 120-50 180 0s120 50 180 0 120-50 180 0 100 40 120 20" fill="none" stroke="#2f6f9f" stroke-width="22" stroke-linecap="round"/>
+  <path d="M190 640c60-50 120-50 180 0s120 50 180 0 120-50 180 0 80 30 90 20" fill="none" stroke="#2f6f9f" stroke-width="22" stroke-linecap="round"/>
+  <text x="500" y="830" font-family="Arial, Helvetica, sans-serif" font-size="120" font-weight="bold" fill="#2f6f9f" text-anchor="middle">p, T</text>
+</svg>

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000">
+  <defs>
+    <linearGradient id="vol" x1="0" x2="0" y1="0" y2="1">
+      <stop offset="0" stop-color="#5d6f80"/>
+      <stop offset="0.35" stop-color="#d8e2ea"/>
+      <stop offset="0.65" stop-color="#b3c3d1"/>
+      <stop offset="1" stop-color="#5d6f80"/>
+    </linearGradient>
+  </defs>
+  <path d="M0 440h120v120H0zM880 440h120v120H880z" fill="#138d90"/>
+  <rect x="100" y="200" width="800" height="600" rx="160" fill="url(#vol)" stroke="#2c3e50" stroke-width="16"/>
+  <text x="500" y="560" font-family="Arial, Helvetica, sans-serif" font-size="180" font-weight="bold" fill="#2c3e50" text-anchor="middle">V</text>
+</svg>

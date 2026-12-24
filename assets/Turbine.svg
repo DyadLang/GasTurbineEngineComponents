@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000">
+  <defs>
+    <linearGradient id="turb" x1="0" x2="0" y1="0" y2="1">
+      <stop offset="0" stop-color="#8a3b12"/>
+      <stop offset="0.45" stop-color="#f6d2b8"/>
+      <stop offset="1" stop-color="#8a3b12"/>
+    </linearGradient>
+  </defs>
+  <path d="M470 760h60v240h-60z" fill="#555"/>
+  <path d="M60 300 940 80v840L60 700z" fill="url(#turb)" stroke="#5a2309" stroke-width="18" stroke-linejoin="round"/>
+  <path d="M280 270v460M440 230v540M600 190v620M760 150v700" stroke="#5a2309" stroke-width="12" opacity="0.6"/>
+  <text x="530" y="555" font-family="Arial, Helvetica, sans-serif" font-size="120" font-weight="bold" fill="#5a2309" text-anchor="middle">T</text>
+</svg>

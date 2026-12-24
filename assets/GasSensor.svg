@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000">
+  <path d="M470 800h60v200h-60z" fill="#138d90"/>
+  <circle cx="500" cy="460" r="360" fill="#ffffff" stroke="#2c3e50" stroke-width="18"/>
+  <path d="M500 160v60M230 300l45 35M770 300l-45 35M180 460h60M760 460h60" stroke="#2c3e50" stroke-width="14"/>
+  <path d="m500 460 170-170" stroke="#d7263d" stroke-width="22" stroke-linecap="round"/>
+  <circle cx="500" cy="460" r="38" fill="#2c3e50"/>
+  <text x="500" y="700" font-family="Arial, Helvetica, sans-serif" font-size="130" font-weight="bold" fill="#2c3e50" text-anchor="middle">p, T</text>
+</svg>

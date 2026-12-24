@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000">
+  <path fill="#fff" d="M4 4h992v992H4z"/>
+  <path fill="#84bfed" d="M992 8v984H8V8zm8-8H0v1000h1000z"/>
+  <path d="M150 180v640M130 800h740" stroke="#8f8f8f" stroke-width="6" fill="none"/>
+  <path d="m133 192 17-65 17 65zM858 783l65 17-65 17z" fill="#8f8f8f"/>
+  <path d="M170 300h330l200 300h170" fill="none" stroke="#5757db" stroke-width="14" stroke-linejoin="round"/>
+  <path d="M170 300h700" fill="none" stroke="#5757db" stroke-width="6" stroke-dasharray="25 20"/>
+  <text x="560" y="230" font-family="Arial, Helvetica, sans-serif" font-size="110" font-weight="bold" fill="#5757db" text-anchor="middle">health</text>
+</svg>

@@ -1,0 +1,348 @@
+"""
+Gas-path port for a calorically perfect ideal gas, staggered-grid formulation.
+Pressure and temperature are set by volumes (or boundaries); mass and enthalpy flow
+are set by flow elements. Flow variables are positive when entering the component.
+"""
+connector GasPort
+  potential p::Pressure
+  potential T::Temperature
+  flow m_flow::MassFlowRate
+  flow H_flow::EnthalpyFlowRate
+metadata {
+  "Dyad": {
+    "icons": {
+      "default": "dyad://GasTurbineEngineComponents/GasPortA.svg",
+      "port_a": "dyad://GasTurbineEngineComponents/GasPortA.svg",
+      "port_b": "dyad://GasTurbineEngineComponents/GasPortB.svg"
+    },
+    "path": {"stroke": "#138d90"}
+  }
+}
+end
+
+"Fixed pressure / temperature boundary (atmosphere at inlet or stack exit)"
+component Ambient
+  port = GasPort() {^port}
+  parameter p_amb::Pressure = 101325.0
+  parameter T_amb::Temperature = 288.15
+relations
+  port.p = p_amb
+  port.T = T_amb
+metadata {
+  "Dyad": {"icons": {"default": "dyad://GasTurbineEngineComponents/Ambient.svg"}},
+  "_links": {
+    "port": {"Dyad": {"placement": {"icon": {"iconName": "port_a", "x1": 950, "y1": 450, "x2": 1050, "y2": 550}}}}
+  }
+}
+end
+
+"Fixed pressure / temperature sink boundary (e.g. stack exit); same physics as Ambient, port drawn on the inflow side"
+component AmbientSink
+  port = GasPort() {^port}
+  parameter p_amb::Pressure = 101325.0
+  parameter T_amb::Temperature = 288.15
+relations
+  port.p = p_amb
+  port.T = T_amb
+metadata {
+  "Dyad": {"icons": {"default": "dyad://GasTurbineEngineComponents/Ambient.svg"}},
+  "_links": {
+    "port": {"Dyad": {"placement": {"icon": {"iconName": "port_b", "x1": -50, "y1": 450, "x2": 50, "y2": 550}}}}
+  }
+}
+end
+
+"""
+Lumped gas volume with mass and energy balance. States are pressure and temperature.
+U = m*cv*T = cv*p*V/R  and  m = p*V/(R*T).
+Source terms m_src and Q_src are set by extending components.
+"""
+partial component PartialVolume
+  port_a = GasPort() {^port_a}
+  port_b = GasPort() {^port_b}
+  parameter V::Volume = 1.0
+  parameter cp::SpecificHeatCapacity = 1004.5
+  parameter R_gas::SpecificHeatCapacity = 287.05
+  parameter p0::Pressure = 101325.0
+  parameter T0::Temperature = 288.15
+  variable p::Pressure
+  variable T::Temperature
+  variable m::Mass
+  "Mass source (e.g. fuel injection)"
+  variable m_src::MassFlowRate
+  "Heat source (e.g. heat release)"
+  variable Q_src::HeatFlowRate
+relations
+  initial p = p0
+  initial T = T0
+  port_a.p = p
+  port_b.p = p
+  port_a.T = T
+  port_b.T = T
+  m = p * V / (R_gas * T)
+  "Energy balance (U = cv*p*V/R)"
+  (cp - R_gas) * V / R_gas * der(p) = port_a.H_flow + port_b.H_flow + Q_src
+  "Mass balance, expanded in p and T"
+  V / (R_gas * T) * der(p) - p * V / (R_gas * T ^ 2) * der(T) = port_a.m_flow + port_b.m_flow + m_src
+metadata {
+  "Dyad": {"icons": {"default": "dyad://GasTurbineEngineComponents/Plenum.svg"}},
+  "_links": {
+    "port_a": {"Dyad": {"placement": {"icon": {"iconName": "port_a", "x1": -50, "y1": 450, "x2": 50, "y2": 550}}}},
+    "port_b": {"Dyad": {"placement": {"icon": {"iconName": "port_b", "x1": 950, "y1": 450, "x2": 1050, "y2": 550}}}}
+  }
+}
+end
+
+"Adiabatic plenum (no sources)"
+component Plenum
+  extends PartialVolume
+relations
+  m_src = 0
+  Q_src = 0
+metadata {
+  "Dyad": {"icons": {"default": "dyad://GasTurbineEngineComponents/Plenum.svg"}}
+}
+end
+
+"""
+Combustor: hot-gas volume with fuel mass addition and heat release.
+Fuel mass flow is a signal input [kg/s].
+"""
+component Combustor
+  extends PartialVolume(cp = 1150.0, V = 4.0, p0 = 1.45908e6, T0 = 1450.0)
+  Wf = RealInput() {^Wf}
+  "Fuel lower heating value"
+  parameter LHV::SpecificEnergy = 50.0e6
+  "Combustion efficiency"
+  parameter eta_b::Real = 0.99
+  variable Q_rel::HeatFlowRate
+relations
+  m_src = Wf
+  Q_rel = Wf * LHV * eta_b
+  Q_src = Q_rel
+metadata {
+  "Dyad": {"icons": {"default": "dyad://GasTurbineEngineComponents/Combustor.svg"}},
+  "_links": {
+    "Wf": {"Dyad": {"placement": {"icon": {"iconName": "input", "x1": 450, "y1": -100, "x2": 550, "y2": 0, "rot": 90}}}}
+  }
+}
+end
+
+"""
+Quadratic pressure loss (duct, liner, stack), isenthalpic.
+W = W_nom * sqrt(rho_up/rho_nom) * regsqrt(dp/dp_nom)
+"""
+component PressureLoss
+  port_a = GasPort() {^port_a}
+  port_b = GasPort() {^port_b}
+  parameter W_nom::MassFlowRate = 130.0
+  parameter dp_nom::Pressure = 60795.0
+  parameter rho_nom::Density = 7.79
+  parameter cp::SpecificHeatCapacity = 1004.5
+  parameter R_gas::SpecificHeatCapacity = 287.05
+  "Regularization width (normalized dp)"
+  parameter delta::Real = 1.0e-3
+  variable W::MassFlowRate
+  variable dp::Pressure
+  variable x::Real
+  variable T_up::Temperature
+  variable rho_up::Density
+relations
+  dp = port_a.p - port_b.p
+  x = dp / dp_nom
+  T_up = ifelse(dp >= 0, port_a.T, port_b.T)
+  rho_up = ifelse(dp >= 0, port_a.p, port_b.p) / (R_gas * T_up)
+  W = W_nom * sqrt(rho_up / rho_nom) * x / (x ^ 2 + delta ^ 2) ^ 0.25
+  port_a.m_flow = W
+  port_b.m_flow = -W
+  port_a.H_flow = W * cp * T_up
+  port_b.H_flow = -W * cp * T_up
+metadata {
+  "Dyad": {"icons": {"default": "dyad://GasTurbineEngineComponents/PressureLoss.svg"}},
+  "_links": {
+    "port_a": {"Dyad": {"placement": {"icon": {"iconName": "port_a", "x1": -50, "y1": 450, "x2": 50, "y2": 550}}}},
+    "port_b": {"Dyad": {"placement": {"icon": {"iconName": "port_b", "x1": 950, "y1": 450, "x2": 1050, "y2": 550}}}}
+  }
+}
+end
+
+"""
+Axial compressor with a simple analytic map.
+Speed line: Wc = fc * W_des * Nc * (1 + k_w*(PR_line - PR)/(PR_des - 1)), PR_line = 1 + (PR_des-1)*Nc^2
+Efficiency: eta = fe * eta_des * (1 - a_pr*(PR/PR_line - 1)^2 - a_n*(Nc - 1)^2)
+Health inputs fc (flow capacity) and fe (efficiency) are 1.0 when healthy.
+"""
+component Compressor
+  port_a = GasPort() {^port_a}
+  port_b = GasPort() {^port_b}
+  spline = Spline() {^spline}
+  fc = RealInput() {^fc}
+  fe = RealInput() {^fe}
+  parameter W_des::MassFlowRate = 130.0
+  parameter PR_des::Real = 15.0
+  parameter eta_des::Real = 0.86
+  parameter N_des::AngularVelocity = 314.159
+  parameter T_ref::Temperature = 288.15
+  parameter p_ref::Pressure = 101325.0
+  parameter k_w::Real = 0.25
+  parameter a_pr::Real = 1.0
+  parameter a_n::Real = 1.0
+  parameter cp::SpecificHeatCapacity = 1004.5
+  parameter R_gas::SpecificHeatCapacity = 287.05
+  variable w::AngularVelocity
+  variable Nc::Real
+  variable PR::Real
+  variable PR_line::Real
+  variable Wc::Real
+  variable W::MassFlowRate
+  variable eta::Real
+  variable T_out::Temperature
+  variable P_shaft::Power
+relations
+  w = der(spline.phi)
+  Nc = (w / N_des) / sqrt(port_a.T / T_ref)
+  PR = port_b.p / port_a.p
+  PR_line = 1 + (PR_des - 1) * Nc ^ 2
+  Wc = fc * W_des * Nc * (1 + k_w * (PR_line - PR) / (PR_des - 1))
+  W = Wc * (port_a.p / p_ref) / sqrt(port_a.T / T_ref)
+  eta = fe * eta_des * (1 - a_pr * (PR / PR_line - 1) ^ 2 - a_n * (Nc - 1) ^ 2)
+  T_out = port_a.T * (1 + (PR ^ (R_gas / cp) - 1) / eta)
+  P_shaft = W * cp * (T_out - port_a.T)
+  port_a.m_flow = W
+  port_b.m_flow = -W
+  port_a.H_flow = W * cp * port_a.T
+  port_b.H_flow = -W * cp * T_out
+  "Absorbed power enters through the spline: tau*w = P_shaft (regularized at w = 0)"
+  spline.tau = P_shaft * w / (w ^ 2 + 1.0)
+metadata {
+  "Dyad": {
+    "icons": {"default": "dyad://GasTurbineEngineComponents/Compressor.svg"},
+    "labels": [{"label": "$(instance)", "x": 500, "y": -60, "rot": 0}]
+  },
+  "_links": {
+    "port_a": {"Dyad": {"placement": {"icon": {"iconName": "port_a", "x1": -50, "y1": 450, "x2": 50, "y2": 550}}}},
+    "port_b": {"Dyad": {"placement": {"icon": {"iconName": "port_b", "x1": 950, "y1": 450, "x2": 1050, "y2": 550}}}},
+    "spline": {"Dyad": {"placement": {"icon": {"iconName": "spline_a", "x1": 450, "y1": 950, "x2": 550, "y2": 1050}}}},
+    "fc": {"Dyad": {"placement": {"icon": {"iconName": "input", "x1": 200, "y1": -100, "x2": 300, "y2": 0, "rot": 90}}}},
+    "fe": {"Dyad": {"placement": {"icon": {"iconName": "input", "x1": 700, "y1": -100, "x2": 800, "y2": 0, "rot": 90}}}}
+  }
+}
+end
+
+"""
+Grid-connected synchronous generator (classical swing model, infinite bus).
+Load angle delta relative to the grid: der(delta) = w - w_s.
+Absorbed torque: tau_e = (P_max/w_s)*sin(delta) + D*(w - w_s).
+"""
+component SyncGenerator
+  spline = Spline() {^spline}
+  "Electrical power delivered to the grid [W]"
+  P_out = RealOutput() {^P_out}
+  parameter P_max::Power = 100.0e6
+  parameter w_s::AngularVelocity = 314.159
+  parameter D::RotationalDampingConstant = 25000.0
+  parameter eta_gen::Real = 0.985
+  parameter delta0::Angle = 0.45
+  variable w::AngularVelocity
+  variable delta::Angle
+  variable tau_e::Torque
+  "Electrical power delivered to the grid"
+  variable P_elec::Power
+relations
+  initial delta = delta0
+  w = der(spline.phi)
+  der(delta) = w - w_s
+  tau_e = P_max / w_s * sin(delta) + D * (w - w_s)
+  spline.tau = tau_e
+  P_elec = eta_gen * tau_e * w
+  P_out = P_elec
+metadata {
+  "Dyad": {"icons": {"default": "dyad://GasTurbineEngineComponents/SyncGenerator.svg"}},
+  "_links": {
+    "spline": {"Dyad": {"placement": {"icon": {"iconName": "spline_a", "x1": -50, "y1": 450, "x2": 50, "y2": 550}}}},
+    "P_out": {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 450, "y1": -100, "x2": 550, "y2": 0, "rot": -90}}}}
+  }
+}
+end
+
+"""
+Turbine with Stodola ellipse-law swallowing capacity and isentropic efficiency.
+W = ft * W_des * (p_in/p_in_des) * sqrt(T_in_des/T_in) * sqrt((1 - PR^-2)/(1 - PR_des^-2))
+Health inputs ft (flow capacity) and fe (efficiency) are 1.0 when healthy.
+"""
+component Turbine
+  port_a = GasPort() {^port_a}
+  port_b = GasPort() {^port_b}
+  spline = Spline() {^spline}
+  ft = RealInput() {^ft}
+  fe = RealInput() {^fe}
+  parameter W_des::MassFlowRate = 132.677
+  parameter p_in_des::Pressure = 1.45908e6
+  parameter T_in_des::Temperature = 1450.0
+  parameter PR_des::Real = 13.9192
+  parameter eta_des::Real = 0.89
+  parameter a_pr::Real = 0.3
+  parameter cp::SpecificHeatCapacity = 1150.0
+  parameter R_gas::SpecificHeatCapacity = 287.05
+  "Regularization of the ellipse-law square root"
+  parameter delta::Real = 1.0e-3
+  variable w::AngularVelocity
+  variable PR::Real
+  variable z::Real
+  variable W::MassFlowRate
+  variable eta::Real
+  variable T_out::Temperature
+  variable P_shaft::Power
+relations
+  w = der(spline.phi)
+  PR = port_a.p / port_b.p
+  z = (1 - 1 / PR ^ 2) / (1 - 1 / PR_des ^ 2)
+  W = ft * W_des * (port_a.p / p_in_des) * sqrt(T_in_des / port_a.T) * z / (z ^ 2 + delta ^ 2) ^ 0.25
+  eta = fe * eta_des * (1 - a_pr * (PR / PR_des - 1) ^ 2)
+  T_out = port_a.T * (1 - eta * (1 - PR ^ (-R_gas / cp)))
+  P_shaft = W * cp * (port_a.T - T_out)
+  port_a.m_flow = W
+  port_b.m_flow = -W
+  port_a.H_flow = W * cp * port_a.T
+  port_b.H_flow = -W * cp * T_out
+  "Delivered power leaves through the spline: tau*w = -P_shaft (regularized at w = 0)"
+  spline.tau = -P_shaft * w / (w ^ 2 + 1.0)
+metadata {
+  "Dyad": {
+    "icons": {"default": "dyad://GasTurbineEngineComponents/Turbine.svg"},
+    "labels": [{"label": "$(instance)", "x": 500, "y": -60, "rot": 0}]
+  },
+  "_links": {
+    "port_a": {"Dyad": {"placement": {"icon": {"iconName": "port_a", "x1": -50, "y1": 450, "x2": 50, "y2": 550}}}},
+    "port_b": {"Dyad": {"placement": {"icon": {"iconName": "port_b", "x1": 950, "y1": 450, "x2": 1050, "y2": 550}}}},
+    "spline": {"Dyad": {"placement": {"icon": {"iconName": "spline_a", "x1": 450, "y1": 950, "x2": 550, "y2": 1050}}}},
+    "ft": {"Dyad": {"placement": {"icon": {"iconName": "input", "x1": 200, "y1": -100, "x2": 300, "y2": 0, "rot": 90}}}},
+    "fe": {"Dyad": {"placement": {"icon": {"iconName": "input", "x1": 700, "y1": -100, "x2": 800, "y2": 0, "rot": 90}}}}
+  }
+}
+end
+
+"""
+Ideal gas-state sensor: reads pressure and temperature at a gas node (no flow, no enthalpy exchange).
+"""
+component GasSensor
+  port = GasPort() {^port}
+  p = RealOutput() {^p}
+  T = RealOutput() {^T}
+relations
+  port.m_flow = 0
+  port.H_flow = 0
+  p = port.p
+  T = port.T
+metadata {
+  "Dyad": {
+    "icons": {"default": "dyad://GasTurbineEngineComponents/GasSensor.svg"},
+    "labels": [{"label": "$(instance)", "x": 1150, "y": 1000, "rot": 0, "attrs": {"text-anchor": "start"}}]
+  },
+  "_links": {
+    "port": {"Dyad": {"placement": {"icon": {"iconName": "port_a", "x1": 450, "y1": 950, "x2": 550, "y2": 1050}}}},
+    "p": {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 450, "x2": 1100, "y2": 550}}}},
+    "T": {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 450, "y1": -100, "x2": 550, "y2": 0, "rot": 270}}}}
+  }
+}
+end

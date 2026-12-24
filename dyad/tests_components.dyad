@@ -1,0 +1,159 @@
+"""
+Compressor test rig: ambient -> compressor -> discharge plenum -> throttle -> ambient.
+Shaft held at design speed. The throttle is sized so the design point is the steady state.
+"""
+test component TestCompressorRig
+  parameter fc_val::Real = 1.0
+  parameter fe_val::Real = 1.0
+  inlet = Ambient() {
+    "Dyad": {"placement": {"diagram": {"x1": 100, "x2": 200, "y1": 450, "y2": 550}}}
+  }
+  comp = Compressor() {
+    "Dyad": {"placement": {"diagram": {"x1": 300, "x2": 500, "y1": 400, "y2": 600}}}
+  }
+  plenum = Plenum(V = 8.0, p0 = 1.4e6, T0 = 650.0) {
+    "Dyad": {"placement": {"diagram": {"x1": 600, "x2": 700, "y1": 450, "y2": 550}}}
+  }
+  throttle = PressureLoss(W_nom = 130.0, dp_nom = 1418550.0, rho_nom = 7.791752) {
+    "Dyad": {"placement": {"diagram": {"x1": 800, "x2": 900, "y1": 450, "y2": 550}}}
+  }
+  outlet = AmbientSink() {
+    "Dyad": {"placement": {"diagram": {"x1": 1000, "x2": 1100, "y1": 450, "y2": 550}}}
+  }
+  speed = RotationalComponents.Sources.ConstantVelocity(w_fixed = 314.159) {
+    "Dyad": {"placement": {"diagram": {"x1": 200, "x2": 300, "y1": 750, "y2": 850}}}
+  }
+  fixed = RotationalComponents.Components.Fixed() {
+    "Dyad": {"placement": {"diagram": {"x1": 200, "x2": 300, "y1": 950, "y2": 1050}}}
+  }
+  fc_sig = BlockComponents.Sources.Constant(k = fc_val) {
+    "Dyad": {"placement": {"diagram": {"x1": 100, "x2": 200, "y1": 250, "y2": 350}}}
+  }
+  fe_sig = BlockComponents.Sources.Constant(k = fe_val) {
+    "Dyad": {"placement": {"diagram": {"x1": 100, "x2": 200, "y1": 100, "y2": 200}}}
+  }
+relations
+  connect(inlet.port, comp.port_a) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(comp.port_b, plenum.port_a) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(plenum.port_b, throttle.port_a) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(throttle.port_b, outlet.port) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(speed.spline, comp.spline) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 400, "y": 800}], "E": 2}], "path": {}}}
+  connect(speed.support, fixed.spline) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(fc_sig.y, comp.fc) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 350, "y": 300}], "E": 2}], "path": {}}}
+  connect(fe_sig.y, comp.fe) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 450, "y": 150}], "E": 2}], "path": {}}}
+  initial speed.phi = 0.0
+metadata {
+  "Dyad": {"icons": {"default": "dyad://GasTurbineEngineComponents/TestRig.svg"}}
+}
+end
+
+analysis TestCompressorRigTransient
+  extends TransientAnalysis(alg = ODEAlg.Auto(), stop = 10.0)
+  model = TestCompressorRig()
+relations
+end
+
+"""
+Hot-section rig: fixed compressor-discharge boundary -> combustor liner loss -> combustor (fuel in)
+-> turbine -> exhaust plenum -> stack loss -> ambient. Shaft held at design speed.
+"""
+test component TestHotSectionRig
+  parameter ft_val::Real = 1.0
+  parameter fe_val::Real = 1.0
+  parameter Wf_val::Real = 2.676783
+  cdp = Ambient(p_amb = 1.519875e6, T_amb = 679.5403) {
+    "Dyad": {"placement": {"diagram": {"x1": 100, "x2": 200, "y1": 550, "y2": 650}}}
+  }
+  liner = PressureLoss(W_nom = 130.0, dp_nom = 60795.0, rho_nom = 7.791752) {
+    "Dyad": {"placement": {"diagram": {"x1": 300, "x2": 400, "y1": 550, "y2": 650}}}
+  }
+  comb = Combustor(p0 = 1.4e6, T0 = 1400.0) {
+    "Dyad": {"placement": {"diagram": {"x1": 500, "x2": 600, "y1": 550, "y2": 650}}}
+  }
+  turb = Turbine() {
+    "Dyad": {"placement": {"diagram": {"x1": 700, "x2": 900, "y1": 500, "y2": 700}}}
+  }
+  exhaust = Plenum(V = 30.0, cp = 1150.0, p0 = 1.04e5, T0 = 800.0) {
+    "Dyad": {"placement": {"diagram": {"x1": 1000, "x2": 1100, "y1": 550, "y2": 650}}}
+  }
+  stack = PressureLoss(W_nom = 132.677, dp_nom = 3500.0, rho_nom = 0.4408746, cp = 1150.0) {
+    "Dyad": {"placement": {"diagram": {"x1": 1200, "x2": 1300, "y1": 550, "y2": 650}}}
+  }
+  atm = AmbientSink() {
+    "Dyad": {"placement": {"diagram": {"x1": 1400, "x2": 1500, "y1": 550, "y2": 650}}}
+  }
+  speed = RotationalComponents.Sources.ConstantVelocity(w_fixed = 314.159) {
+    "Dyad": {"placement": {"diagram": {"x1": 550, "x2": 650, "y1": 800, "y2": 900}}}
+  }
+  fixed = RotationalComponents.Components.Fixed() {
+    "Dyad": {"placement": {"diagram": {"x1": 550, "x2": 650, "y1": 1000, "y2": 1100}}}
+  }
+  ft_sig = BlockComponents.Sources.Constant(k = ft_val) {
+    "Dyad": {"placement": {"diagram": {"x1": 550, "x2": 650, "y1": 250, "y2": 350}}}
+  }
+  fe_sig = BlockComponents.Sources.Constant(k = fe_val) {
+    "Dyad": {"placement": {"diagram": {"x1": 550, "x2": 650, "y1": 100, "y2": 200}}}
+  }
+  fuel = BlockComponents.Sources.Constant(k = Wf_val) {
+    "Dyad": {"placement": {"diagram": {"x1": 250, "x2": 350, "y1": 350, "y2": 450}}}
+  }
+relations
+  connect(cdp.port, liner.port_a) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(liner.port_b, comb.port_a) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(comb.port_b, turb.port_a) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(turb.port_b, exhaust.port_a) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(exhaust.port_b, stack.port_a) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(stack.port_b, atm.port) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(fuel.y, comb.Wf) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 550, "y": 400}], "E": 2}], "path": {}}}
+  connect(speed.spline, turb.spline) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 800, "y": 850}], "E": 2}], "path": {}}}
+  connect(speed.support, fixed.spline) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(ft_sig.y, turb.ft) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 750, "y": 300}], "E": 2}], "path": {}}}
+  connect(fe_sig.y, turb.fe) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 850, "y": 150}], "E": 2}], "path": {}}}
+  initial speed.phi = 0.0
+metadata {
+  "Dyad": {"icons": {"default": "dyad://GasTurbineEngineComponents/TestRig.svg"}}
+}
+end
+
+analysis TestHotSectionRigTransient
+  extends TransientAnalysis(stop = 10.0)
+  model = TestHotSectionRig()
+relations
+end
+
+"Open-loop engine: constant fuel flow with a +5 % fuel step at t = 30 s, healthy engine."
+test component TestCoreOpenLoop
+  core = GasTurbineCore() {
+    "Dyad": {"placement": {"diagram": {"x1": 650, "x2": 950, "y1": 700, "y2": 1000}}}
+  }
+  fuel = BlockComponents.Sources.Step(offset = 2.676783, height = 0.1338, start_time = 30.0) {
+    "Dyad": {"placement": {"diagram": {"x1": 350, "x2": 450, "y1": 800, "y2": 900}}}
+  }
+  h1 = BlockComponents.Sources.Constant(k = 1.0) {
+    "Dyad": {"placement": {"diagram": {"x1": 250, "x2": 350, "y1": 550, "y2": 650}}}
+  }
+  h2 = BlockComponents.Sources.Constant(k = 1.0) {
+    "Dyad": {"placement": {"diagram": {"x1": 400, "x2": 500, "y1": 400, "y2": 500}}}
+  }
+  h3 = BlockComponents.Sources.Constant(k = 1.0) {
+    "Dyad": {"placement": {"diagram": {"x1": 550, "x2": 650, "y1": 250, "y2": 350}}}
+  }
+  h4 = BlockComponents.Sources.Constant(k = 1.0) {
+    "Dyad": {"placement": {"diagram": {"x1": 700, "x2": 800, "y1": 100, "y2": 200}}}
+  }
+relations
+  connect(fuel.y, core.Wf) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(h1.y, core.hc_flow) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 700, "y": 600}], "E": 2}], "path": {}}}
+  connect(h2.y, core.hc_eff) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 750, "y": 450}], "E": 2}], "path": {}}}
+  connect(h3.y, core.ht_flow) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 850, "y": 300}], "E": 2}], "path": {}}}
+  connect(h4.y, core.ht_eff) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 900, "y": 150}], "E": 2}], "path": {}}}
+metadata {
+  "Dyad": {"icons": {"default": "dyad://GasTurbineEngineComponents/TestRig.svg"}}
+}
+end
+
+analysis TestCoreOpenLoopTransient
+  extends TransientAnalysis(stop = 80.0)
+  model = TestCoreOpenLoop()
+relations
+end

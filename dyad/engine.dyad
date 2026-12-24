@@ -1,0 +1,294 @@
+"""
+Single-shaft heavy-duty gas turbine (~45 MW class, 50 Hz) connected to the grid.
+Gas path: inlet -> compressor -> CDP plenum -> liner loss -> combustor -> turbine -> exhaust plenum -> stack -> atmosphere.
+Inputs: fuel mass flow and four gas-path health factors (1.0 = new and clean).
+Outputs: shaft speed, compressor discharge pressure/temperature, exhaust gas temperature, electrical power.
+"""
+component GasTurbineCore
+  "Fuel mass flow [kg/s]"
+  Wf = RealInput() {
+    "Dyad": {
+      "placement": {
+        "icon": {"iconName": "input", "x1": -100, "y1": 450, "x2": 0, "y2": 550},
+        "diagram": {"x1": 1000, "x2": 1100, "y1": -100, "y2": 0, "rot": 90}
+      }
+    }
+  }
+  "Compressor flow-capacity health factor"
+  hc_flow = RealInput() {
+    "Dyad": {
+      "placement": {
+        "icon": {
+          "iconName": "input",
+          "x1": 116.66666666666667,
+          "y1": -100,
+          "x2": 216.66666666666667,
+          "y2": 0,
+          "rot": 90
+        },
+        "diagram": {"x1": 300, "x2": 400, "y1": -100, "y2": 0, "rot": 90}
+      }
+    }
+  }
+  "Compressor efficiency health factor"
+  hc_eff = RealInput() {
+    "Dyad": {
+      "placement": {
+        "icon": {
+          "iconName": "input",
+          "x1": 283.33333333333333,
+          "y1": -100,
+          "x2": 383.33333333333333,
+          "y2": 0,
+          "rot": 90
+        },
+        "diagram": {"x1": 400, "x2": 500, "y1": -100, "y2": 0, "rot": 90}
+      }
+    }
+  }
+  "Turbine flow-capacity health factor"
+  ht_flow = RealInput() {
+    "Dyad": {
+      "placement": {
+        "icon": {
+          "iconName": "input",
+          "x1": 616.66666666666667,
+          "y1": -100,
+          "x2": 716.66666666666667,
+          "y2": 0,
+          "rot": 90
+        },
+        "diagram": {"x1": 1200, "x2": 1300, "y1": -100, "y2": 0, "rot": 90}
+      }
+    }
+  }
+  "Turbine efficiency health factor"
+  ht_eff = RealInput() {
+    "Dyad": {
+      "placement": {
+        "icon": {
+          "iconName": "input",
+          "x1": 783.33333333333333,
+          "y1": -100,
+          "x2": 883.33333333333333,
+          "y2": 0,
+          "rot": 90
+        },
+        "diagram": {"x1": 1300, "x2": 1400, "y1": -100, "y2": 0, "rot": 90}
+      }
+    }
+  }
+  "Shaft speed [rad/s]"
+  y_N = RealOutput() {
+    "Dyad": {
+      "placement": {
+        "icon": {
+          "iconName": "output",
+          "x1": 1000,
+          "y1": 116.66666666666667,
+          "x2": 1100,
+          "y2": 216.66666666666667
+        },
+        "diagram": {"x1": 2150, "x2": 2250, "y1": 900, "y2": 1000}
+      }
+    }
+  }
+  "Compressor discharge pressure [Pa]"
+  y_P3 = RealOutput() {
+    "Dyad": {
+      "placement": {
+        "icon": {
+          "iconName": "output",
+          "x1": 1000,
+          "y1": 283.33333333333333,
+          "x2": 1100,
+          "y2": 383.33333333333333
+        },
+        "diagram": {"x1": 800, "x2": 900, "y1": -100, "y2": 0, "rot": 270}
+      }
+    }
+  }
+  "Compressor discharge temperature [K]"
+  y_T3 = RealOutput() {
+    "Dyad": {
+      "placement": {
+        "icon": {"iconName": "output", "x1": 1000, "y1": 450, "x2": 1100, "y2": 550},
+        "diagram": {"x1": 700, "x2": 800, "y1": -100, "y2": 0, "rot": 270}
+      }
+    }
+  }
+  "Exhaust gas temperature [K]"
+  y_EGT = RealOutput() {
+    "Dyad": {
+      "placement": {
+        "icon": {
+          "iconName": "output",
+          "x1": 1000,
+          "y1": 616.66666666666667,
+          "x2": 1100,
+          "y2": 716.66666666666667
+        },
+        "diagram": {"x1": 2150, "x2": 2250, "y1": 0, "y2": 100}
+      }
+    }
+  }
+  "Electrical power [W]"
+  y_Pe = RealOutput() {
+    "Dyad": {
+      "placement": {
+        "icon": {
+          "iconName": "output",
+          "x1": 1000,
+          "y1": 783.33333333333333,
+          "x2": 1100,
+          "y2": 883.33333333333333
+        },
+        "diagram": {"x1": 2150, "x2": 2250, "y1": 550, "y2": 650}
+      }
+    }
+  }
+  parameter J::MomentOfInertia = 5000.0
+  parameter w_grid::AngularVelocity = 314.159
+  parameter p_amb::Pressure = 101325.0
+  parameter T_amb::Temperature = 288.15
+  inlet = Ambient(p_amb = p_amb, T_amb = T_amb) {
+    "Dyad": {"placement": {"diagram": {"x1": 100, "x2": 200, "y1": 400, "y2": 500}}}
+  }
+  comp = Compressor() {
+    "Dyad": {"placement": {"diagram": {"x1": 300, "x2": 500, "y1": 350, "y2": 550}}}
+  }
+  cdp = Plenum(V = 8.0, p0 = 1.519875e6, T0 = 679.54) {
+    "Dyad": {"placement": {"diagram": {"x1": 600, "x2": 700, "y1": 400, "y2": 500}}}
+  }
+  liner = PressureLoss(W_nom = 130.0, dp_nom = 60795.0, rho_nom = 7.791752) {
+    "Dyad": {"placement": {"diagram": {"x1": 800, "x2": 900, "y1": 400, "y2": 500}}}
+  }
+  comb = Combustor(p0 = 1.45908e6, T0 = 1450.0) {
+    "Dyad": {"placement": {"diagram": {"x1": 1000, "x2": 1100, "y1": 400, "y2": 500}}}
+  }
+  turb = Turbine() {
+    "Dyad": {"placement": {"diagram": {"x1": 1200, "x2": 1400, "y1": 350, "y2": 550}}}
+  }
+  exhaust = Plenum(V = 30.0, cp = 1150.0, p0 = 104825.0, T0 = 828.31) {
+    "Dyad": {"placement": {"diagram": {"x1": 1500, "x2": 1600, "y1": 400, "y2": 500}}}
+  }
+  stack = PressureLoss(W_nom = 132.677, dp_nom = 3500.0, rho_nom = 0.4408746, cp = 1150.0) {
+    "Dyad": {"placement": {"diagram": {"x1": 1700, "x2": 1800, "y1": 400, "y2": 500}}}
+  }
+  atm = AmbientSink(p_amb = p_amb, T_amb = T_amb) {
+    "Dyad": {"placement": {"diagram": {"x1": 1900, "x2": 2000, "y1": 400, "y2": 500}}}
+  }
+  rotor = RotationalComponents.Components.Inertia(J = J) {
+    "Dyad": {"placement": {"diagram": {"x1": 800, "x2": 900, "y1": 700, "y2": 800}}}
+  }
+  gen = SyncGenerator(w_s = w_grid) {
+    "Dyad": {"placement": {"diagram": {"x1": 1500, "x2": 1600, "y1": 700, "y2": 800}}}
+  }
+  speed = RotationalComponents.Sensors.VelocitySensor() {
+    "Dyad": {"placement": {"diagram": {"x1": 1500, "x2": 1600, "y1": 900, "y2": 1000}}}
+  }
+  cdp_sensor = GasSensor() {
+    "Dyad": {"placement": {"diagram": {"x1": 700, "x2": 800, "y1": 150, "y2": 250}}}
+  }
+  egt_sensor = GasSensor() {
+    "Dyad": {"placement": {"diagram": {"x1": 1600, "x2": 1700, "y1": 150, "y2": 250}}}
+  }
+relations
+  connect(inlet.port, comp.port_a) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(comp.port_b, cdp.port_a) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(cdp.port_b, liner.port_a, cdp_sensor.port) {
+    "Dyad": {
+      "edges": [
+        {"S": 1, "M": [], "E": -1},
+        {"S": 2, "M": [], "E": -1},
+        {"S": 3, "M": [], "E": -1}
+      ],
+      "junctions": [{"x": 750, "y": 450}],
+      "path": {}
+    }
+  }
+  connect(liner.port_b, comb.port_a) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(comb.port_b, turb.port_a) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(turb.port_b, exhaust.port_a) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(exhaust.port_b, stack.port_a, egt_sensor.port) {
+    "Dyad": {
+      "edges": [
+        {"S": 1, "M": [], "E": -1},
+        {"S": 2, "M": [], "E": -1},
+        {"S": 3, "M": [], "E": -1}
+      ],
+      "junctions": [{"x": 1650, "y": 450}],
+      "path": {}
+    }
+  }
+  connect(stack.port_b, atm.port) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(comp.spline, rotor.spline_a) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 400, "y": 750}], "E": 2}], "path": {}}}
+  connect(rotor.spline_b, turb.spline, gen.spline, speed.spline) {
+    "Dyad": {
+      "edges": [
+        {"S": 1, "M": [], "E": -1},
+        {"S": 2, "M": [], "E": -1},
+        {"S": 3, "M": [], "E": -1},
+        {"S": 4, "M": [{"x": 1300, "y": 950}], "E": -1}
+      ],
+      "junctions": [{"x": 1300, "y": 750}],
+      "path": {}
+    }
+  }
+  connect(Wf, comb.Wf) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(hc_flow, comp.fc) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(hc_eff, comp.fe) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(ht_flow, turb.ft) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(ht_eff, turb.fe) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(speed.w, y_N) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(cdp_sensor.p, y_P3) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 850, "y": 200}], "E": 2}], "path": {}}}
+  connect(cdp_sensor.T, y_T3) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(egt_sensor.T, y_EGT) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 1650, "y": 50}], "E": 2}], "path": {}}}
+  connect(gen.P_out, y_Pe) {
+    "Dyad": {"edges": [{"S": 1, "M": [{"x": 1550, "y": 600}], "E": 2}], "path": {}}
+  }
+  initial rotor.phi = 0.0
+  initial rotor.w = w_grid
+metadata {
+  "Dyad": {"icons": {"default": "dyad://GasTurbineEngineComponents/GasTurbineCore.svg"}}
+}
+end
+
+"""
+Estimator process model: GasTurbineCore with fuel flow and the four health factors as
+tunable parameters (held constant over each filter step).
+"""
+component EstimatorModel
+  parameter Wf_in::MassFlowRate = 2.676783
+  parameter hcf::Real = 1.0
+  parameter hce::Real = 1.0
+  parameter htf::Real = 1.0
+  parameter hte::Real = 1.0
+  core = GasTurbineCore() {
+    "Dyad": {"placement": {"diagram": {"x1": 650, "x2": 950, "y1": 700, "y2": 1000}}}
+  }
+  fuel = BlockComponents.Sources.Constant(k = Wf_in) {
+    "Dyad": {"placement": {"diagram": {"x1": 350, "x2": 450, "y1": 800, "y2": 900}}}
+  }
+  s_cf = BlockComponents.Sources.Constant(k = hcf) {
+    "Dyad": {"placement": {"diagram": {"x1": 250, "x2": 350, "y1": 550, "y2": 650}}}
+  }
+  s_ce = BlockComponents.Sources.Constant(k = hce) {
+    "Dyad": {"placement": {"diagram": {"x1": 400, "x2": 500, "y1": 400, "y2": 500}}}
+  }
+  s_tf = BlockComponents.Sources.Constant(k = htf) {
+    "Dyad": {"placement": {"diagram": {"x1": 550, "x2": 650, "y1": 250, "y2": 350}}}
+  }
+  s_te = BlockComponents.Sources.Constant(k = hte) {
+    "Dyad": {"placement": {"diagram": {"x1": 700, "x2": 800, "y1": 100, "y2": 200}}}
+  }
+relations
+  connect(fuel.y, core.Wf) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(s_cf.y, core.hc_flow) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 700, "y": 600}], "E": 2}], "path": {}}}
+  connect(s_ce.y, core.hc_eff) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 750, "y": 450}], "E": 2}], "path": {}}}
+  connect(s_tf.y, core.ht_flow) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 850, "y": 300}], "E": 2}], "path": {}}}
+  connect(s_te.y, core.ht_eff) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 900, "y": 150}], "E": 2}], "path": {}}}
+metadata {
+  "Dyad": {"icons": {"default": "dyad://GasTurbineEngineComponents/EstimatorModel.svg"}}
+}
+end

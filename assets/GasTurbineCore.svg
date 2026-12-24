@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000">
+  <defs>
+    <linearGradient id="c" x1="0" x2="0" y1="0" y2="1">
+      <stop offset="0" stop-color="#3f5f86"/>
+      <stop offset="0.45" stop-color="#cfe0f2"/>
+      <stop offset="1" stop-color="#3f5f86"/>
+    </linearGradient>
+    <linearGradient id="t" x1="0" x2="0" y1="0" y2="1">
+      <stop offset="0" stop-color="#8a3b12"/>
+      <stop offset="0.45" stop-color="#f6d2b8"/>
+      <stop offset="1" stop-color="#8a3b12"/>
+    </linearGradient>
+    <linearGradient id="f" x1="0" x2="0" y1="1" y2="0">
+      <stop offset="0" stop-color="#ffd23f"/>
+      <stop offset="0.5" stop-color="#ff8c1a"/>
+      <stop offset="1" stop-color="#d7263d"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="984" height="984" rx="40" fill="#f7f9fb" stroke="#2c3e50" stroke-width="16"/>
+  <path d="M120 600h760" stroke="#555" stroke-width="30"/>
+  <path d="M110 300 400 400v400L110 900z" fill="url(#c)" stroke="#1f3550" stroke-width="12" stroke-linejoin="round"/>
+  <path d="M560 400 850 300v600L560 800z" fill="url(#t)" stroke="#5a2309" stroke-width="12" stroke-linejoin="round"/>
+  <rect x="380" y="170" width="200" height="160" rx="40" fill="#e9d4c6" stroke="#4a2c1d" stroke-width="12"/>
+  <path d="M480 305c-55 0-80-40-65-85 10-30 35-45 40-80 30 25 35 50 30 70 20-15 30-35 25-55 40 35 55 75 50 105-10 30-35 45-80 45z" fill="url(#f)"/>
+  <path d="M400 430c0-120 0-150 0-170M560 430c0-120 0-150 0-170" fill="none" stroke="#138d90" stroke-width="14"/>
+  <text x="500" y="975" font-family="Arial, Helvetica, sans-serif" font-size="90" font-weight="bold" fill="#2c3e50" text-anchor="middle">GAS TURBINE</text>
+</svg>
