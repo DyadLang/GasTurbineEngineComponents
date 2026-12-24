@@ -44,7 +44,9 @@ function EngineModel(; dt = 0.01)
     pset! = setp(sys, [sys.Wf_in, sys.igv_in, sys.hcf, sys.hce, sys.htf, sys.hte])
     nx = length(xs)
     buf = ntuple(_ -> zeros(nx), 6)
-    EngineModel(prob.f, obs, pset!, deepcopy(prob.p), copy(prob.u0), keep, iphi, dt, Ref(0.0), buf)
+    # Use the parameters of this problem as they are. A deepcopy would copy the map lookups in them
+    # but leave their internal pointers on the originals, which can be freed.
+    EngineModel(prob.f, obs, pset!, prob.p, copy(prob.u0), keep, iphi, dt, Ref(0.0), buf)
 end
 
 set_inputs!(m::EngineModel, θ) = m.pset!(m.p, [θ[1], m.igv[], θ[2], θ[3], θ[4], θ[5]])

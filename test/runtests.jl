@@ -5,7 +5,7 @@ const GT = GasTurbineEngineComponents
 
 # Runs everything by default. The groups are independent, so they can also be run
 # separately, for example `Pkg.test(test_args = ["estimator"])`.
-const GROUPS = isempty(ARGS) ? ["gas_properties", "rigs", "design_point", "weather", "field_run", "estimator"] : ARGS
+const GROUPS = isempty(ARGS) ? ["gas_properties", "maps", "rigs", "design_point", "weather", "field_run", "estimator"] : ARGS
 
 include("../generated/tests.jl")
 for group in GROUPS

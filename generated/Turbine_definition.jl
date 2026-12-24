@@ -5,10 +5,11 @@
 
 
 @doc Markdown.doc"""
-   Turbine(; name, W_des, p_in_des, T_in_des, PR_des, eta_des, a_pr, far, delta, __overrides)
+   Turbine(; name, flow_file, eff_file, flow_table, eff_table, W_des, N_des, p_in_des, T_in_des, PR_des, eta_des, far, __overrides)
 
-Turbine with Stodola ellipse-law swallowing capacity and isentropic efficiency.
-W = ft * W_des * (p_in/p_in_des) * sqrt(T_in_des/T_in) * sqrt((1 - PR^-2)/(1 - PR_des^-2))
+Turbine with a public map scaled to the design point.
+Flow function and efficiency relative to design are looked up at corrected speed Nc and x = (PR - 1)/(PR_des - 1):
+W = ft * W_des * (p_in/p_in_des) * sqrt(T_in_des/T_in) * flow_map(Nc, x) and eta = fe * eta_des * eff_map(Nc, x).
 Rotor cooling air enters at the cooling port, does no work and mixes with the gas at the exit. The
 port pressure is the geometric mean of inlet and exit, which stands for injection along the stages.
 Health inputs ft (flow capacity) and fe (efficiency) are 1.0 when healthy.
@@ -17,14 +18,17 @@ Health inputs ft (flow capacity) and fe (efficiency) are 1.0 when healthy.
 
 | Name         | Description                         | Units  |   Default value |
 | ------------ | ----------------------------------- | ------ | --------------- |
+| `flow_file`         | Map of corrected flow, relative to design, against corrected speed and pressure coordinate                         | --  |   "dyad://Gas...e_flow.csv" |
+| `eff_file`         | Map of isentropic efficiency, relative to design, on the same axes                         | --  |   "dyad://Gas...ciency.csv" |
+| `flow_table`         |                          | --  |   DyadData.Dy...me="value") |
+| `eff_table`         |                          | --  |   DyadData.Dy...me="value") |
 | `W_des`         |                          | kg/s  |   559.24952 |
+| `N_des`         |                          | rad/s  |   314.159 |
 | `p_in_des`         |                          | Pa  |   1.750896e6 |
 | `T_in_des`         |                          | K  |   1623.15 |
 | `PR_des`         |                          | --  |   16.703038 |
 | `eta_des`         |                          | --  |   0.919584 |
-| `a_pr`         |                          | --  |   0.3 |
 | `far`         | Fuel-air ratio of the hot gas                         | --  |   0.0242665 |
-| `delta`         | Regularization of the ellipse-law square root                         | --  |   1.0e-3 |
 
 ## Connectors
 
@@ -46,8 +50,9 @@ are set by flow elements. Flow variables are positive when entering the componen
 | Name         | Description                         | Units  | 
 | ------------ | ----------------------------------- | ------ |
 | `w`         |                          | rad/s  |
+| `Nc`         | Corrected speed relative to design                         | --  |
 | `PR`         |                          | --  |
-| `z`         |                          | --  |
+| `x`         | Pressure coordinate of the maps, 1 at design                         | --  |
 | `W`         |                          | kg/s  |
 | `eta`         |                          | --  |
 | `h_in`         |                          | J/kg  |
@@ -55,7 +60,7 @@ are set by flow elements. Flow variables are positive when entering the componen
 | `T_out`         | Temperature after the expansion, before the cooling air mixes in                         | K  |
 | `P_shaft`         |                          | W  |
 """
-@component function Turbine(; name = nothing, var"W_des"=559.24952, var"p_in_des"=Float64(1750896.0), var"T_in_des"=1623.15, var"PR_des"=16.703038, var"eta_des"=0.919584, var"a_pr"=0.3, var"far"=0.0242665, var"delta"=0.001, __overrides = Dict{String, Any}())
+@component function Turbine(; name = nothing, var"flow_file"="dyad://GasTurbineEngineComponents/maps/turbine_flow.csv", var"eff_file"="dyad://GasTurbineEngineComponents/maps/turbine_efficiency.csv", var"W_des"=559.24952, var"N_des"=314.159, var"p_in_des"=Float64(1750896.0), var"T_in_des"=1623.15, var"PR_des"=16.703038, var"eta_des"=0.919584, var"far"=0.0242665, var"flow_table"=nothing, var"eff_table"=nothing, __overrides = Dict{String, Any}())
   isnothing(name) && throw(ArgumentError("""
     The `name` keyword must be provided. Please consider using the `@named` macro,
     like so:
@@ -74,14 +79,21 @@ are set by flow elements. Flow variables are positive when entering the componen
   __bindings = Dict{Symbolics.SymbolicT, Symbolics.SymbolicT}()
 
   ### Keyword argument overrides
+  haskey(__overrides, "flow_file") && (flow_file = pop!(__overrides, "flow_file"))
+  haskey(__overrides, "eff_file") && (eff_file = pop!(__overrides, "eff_file"))
   haskey(__overrides, "W_des") && (W_des = pop!(__overrides, "W_des"))
+  haskey(__overrides, "N_des") && (N_des = pop!(__overrides, "N_des"))
   haskey(__overrides, "p_in_des") && (p_in_des = pop!(__overrides, "p_in_des"))
   haskey(__overrides, "T_in_des") && (T_in_des = pop!(__overrides, "T_in_des"))
   haskey(__overrides, "PR_des") && (PR_des = pop!(__overrides, "PR_des"))
   haskey(__overrides, "eta_des") && (eta_des = pop!(__overrides, "eta_des"))
-  haskey(__overrides, "a_pr") && (a_pr = pop!(__overrides, "a_pr"))
   haskey(__overrides, "far") && (far = pop!(__overrides, "far"))
-  haskey(__overrides, "delta") && (delta = pop!(__overrides, "delta"))
+  haskey(__overrides, "flow_table") && (flow_table = pop!(__overrides, "flow_table"))
+  haskey(__overrides, "eff_table") && (eff_table = pop!(__overrides, "eff_table"))
+
+  ### Deferred keyword defaults (defaults referencing other keyword arguments)
+  isnothing(flow_table) && (flow_table = DyadData.DyadInterpolationTable2D(flow_file; axis1_name="speed", axis2_name="x", data_name="value"))
+  isnothing(eff_table) && (eff_table = DyadData.DyadInterpolationTable2D(eff_file; axis1_name="speed", axis2_name="x", data_name="value"))
 
   ### Structural Parameters (functions)
 
@@ -99,6 +111,9 @@ are set by flow elements. Flow variables are positive when entering the componen
   __local__W_des = W_des
   append!(__params, @parameters (W_des::Real))
   __dyad_seed_parameter!(__initial_conditions, __bindings, W_des, __local__W_des)
+  __local__N_des = N_des
+  append!(__params, @parameters (N_des::Real))
+  __dyad_seed_parameter!(__initial_conditions, __bindings, N_des, __local__N_des)
   __local__p_in_des = p_in_des
   append!(__params, @parameters (p_in_des::Real))
   __dyad_seed_parameter!(__initial_conditions, __bindings, p_in_des, __local__p_in_des)
@@ -111,15 +126,9 @@ are set by flow elements. Flow variables are positive when entering the componen
   __local__eta_des = eta_des
   append!(__params, @parameters (eta_des::Real))
   __dyad_seed_parameter!(__initial_conditions, __bindings, eta_des, __local__eta_des)
-  __local__a_pr = a_pr
-  append!(__params, @parameters (a_pr::Real))
-  __dyad_seed_parameter!(__initial_conditions, __bindings, a_pr, __local__a_pr)
   __local__far = far
   append!(__params, @parameters (far::Real), [description = "Fuel-air ratio of the hot gas"])
   __dyad_seed_parameter!(__initial_conditions, __bindings, far, __local__far)
-  __local__delta = delta
-  append!(__params, @parameters (delta::Real), [description = "Regularization of the ellipse-law square root"])
-  __dyad_seed_parameter!(__initial_conditions, __bindings, delta, __local__delta)
 
   ### Final Parameters (assignments)
 
@@ -129,8 +138,9 @@ are set by flow elements. Flow variables are positive when entering the componen
 
   ### Variables (declarations)
   append!(__vars, @variables (w(t)::Real))
+  append!(__vars, @variables (Nc(t)::Real), [description = "Corrected speed relative to design"])
   append!(__vars, @variables (PR(t)::Real))
-  append!(__vars, @variables (z(t)::Real))
+  append!(__vars, @variables (x(t)::Real), [description = "Pressure coordinate of the maps, 1 at design"])
   append!(__vars, @variables (W(t)::Real))
   append!(__vars, @variables (eta(t)::Real))
   append!(__vars, @variables (h_in(t)::Real))
@@ -142,12 +152,15 @@ are set by flow elements. Flow variables are positive when entering the componen
   __ovr_w = pop!(__overrides, "w", nothing); isnothing(__ovr_w) || push!(__eqs, w ~ __ovr_w)
   __ovr_w__initial = pop!(__overrides, "w.initial", nothing); isnothing(__ovr_w__initial) || (__initial_conditions[w] = __ovr_w__initial)
   __ovr_w__guess = pop!(__overrides, "w.guess", nothing)
+  __ovr_Nc = pop!(__overrides, "Nc", nothing); isnothing(__ovr_Nc) || push!(__eqs, Nc ~ __ovr_Nc)
+  __ovr_Nc__initial = pop!(__overrides, "Nc.initial", nothing); isnothing(__ovr_Nc__initial) || (__initial_conditions[Nc] = __ovr_Nc__initial)
+  __ovr_Nc__guess = pop!(__overrides, "Nc.guess", nothing)
   __ovr_PR = pop!(__overrides, "PR", nothing); isnothing(__ovr_PR) || push!(__eqs, PR ~ __ovr_PR)
   __ovr_PR__initial = pop!(__overrides, "PR.initial", nothing); isnothing(__ovr_PR__initial) || (__initial_conditions[PR] = __ovr_PR__initial)
   __ovr_PR__guess = pop!(__overrides, "PR.guess", nothing)
-  __ovr_z = pop!(__overrides, "z", nothing); isnothing(__ovr_z) || push!(__eqs, z ~ __ovr_z)
-  __ovr_z__initial = pop!(__overrides, "z.initial", nothing); isnothing(__ovr_z__initial) || (__initial_conditions[z] = __ovr_z__initial)
-  __ovr_z__guess = pop!(__overrides, "z.guess", nothing)
+  __ovr_x = pop!(__overrides, "x", nothing); isnothing(__ovr_x) || push!(__eqs, x ~ __ovr_x)
+  __ovr_x__initial = pop!(__overrides, "x.initial", nothing); isnothing(__ovr_x__initial) || (__initial_conditions[x] = __ovr_x__initial)
+  __ovr_x__guess = pop!(__overrides, "x.guess", nothing)
   __ovr_W = pop!(__overrides, "W", nothing); isnothing(__ovr_W) || push!(__eqs, W ~ __ovr_W)
   __ovr_W__initial = pop!(__overrides, "W.initial", nothing); isnothing(__ovr_W__initial) || (__initial_conditions[W] = __ovr_W__initial)
   __ovr_W__guess = pop!(__overrides, "W.guess", nothing)
@@ -175,14 +188,21 @@ are set by flow elements. Flow variables are positive when entering the componen
   push!(__systems, @named port_b = GasTurbineEngineComponents.GasPort())
   push!(__systems, @named cooling = GasTurbineEngineComponents.GasPort())
   push!(__systems, @named spline = __Dyad__Spline())
+  # Subcomponent flow_map of type BlockComponents.Tables.InterpolatedTable
+  __sub_flow_map_overrides = __pop_subcomponent_overrides!(__overrides, "flow_map")
+  push!(__systems, @named flow_map = BlockComponents.Tables.InterpolatedTable(; axis1=flow_table["speed"], axis2=flow_table["x"], data=flow_table["value"], interpolation_dim1=BlockComponents.InterpolationDimension.LinearInterpolationDimension(), interpolation_dim2=BlockComponents.InterpolationDimension.LinearInterpolationDimension(), __overrides = __sub_flow_map_overrides))
+  # Subcomponent eff_map of type BlockComponents.Tables.InterpolatedTable
+  __sub_eff_map_overrides = __pop_subcomponent_overrides!(__overrides, "eff_map")
+  push!(__systems, @named eff_map = BlockComponents.Tables.InterpolatedTable(; axis1=eff_table["speed"], axis2=eff_table["x"], data=eff_table["value"], interpolation_dim1=BlockComponents.InterpolationDimension.LinearInterpolationDimension(), interpolation_dim2=BlockComponents.InterpolationDimension.LinearInterpolationDimension(), __overrides = __sub_eff_map_overrides))
 
   ### Check there are no unmatched overrides
   isempty(__overrides) || throw(ArgumentError("overrides: [$(join(keys(__overrides), ", "))] don't match names found in model. These names may exist in the model but could have been conditionally excluded. Override keys are dotted paths as written in Dyad source (e.g. inner.rate)."))
 
   ### Guesses
   isnothing(__ovr_w__guess) || (__guesses[w] = __ovr_w__guess)
+  isnothing(__ovr_Nc__guess) || (__guesses[Nc] = __ovr_Nc__guess)
   isnothing(__ovr_PR__guess) || (__guesses[PR] = __ovr_PR__guess)
-  isnothing(__ovr_z__guess) || (__guesses[z] = __ovr_z__guess)
+  isnothing(__ovr_x__guess) || (__guesses[x] = __ovr_x__guess)
   isnothing(__ovr_W__guess) || (__guesses[W] = __ovr_W__guess)
   isnothing(__ovr_eta__guess) || (__guesses[eta] = __ovr_eta__guess)
   isnothing(__ovr_h_in__guess) || (__guesses[h_in] = __ovr_h_in__guess)
@@ -198,9 +218,14 @@ are set by flow elements. Flow variables are positive when entering the componen
   ### Equations
   push!(__eqs, w ~ ModelingToolkit.D_nounits(spline.phi))
   push!(__eqs, PR ~ port_a.p / port_b.p)
-  push!(__eqs, z ~ (1 - 1 / PR ^ 2) / (1 - 1 / PR_des ^ 2))
-  push!(__eqs, W ~ ft * W_des * (port_a.p / p_in_des) * sqrt(T_in_des / port_a.T) * z / (z ^ 2 + delta ^ 2) ^ 0.25)
-  push!(__eqs, eta ~ fe * eta_des * (1 - a_pr * (PR / PR_des - 1) ^ 2))
+  push!(__eqs, Nc ~ (w / N_des) * sqrt(T_in_des / port_a.T))
+  push!(__eqs, x ~ (PR - 1) / (PR_des - 1))
+  push!(__eqs, flow_map.u1 ~ Nc)
+  push!(__eqs, flow_map.u2 ~ x)
+  push!(__eqs, eff_map.u1 ~ Nc)
+  push!(__eqs, eff_map.u2 ~ x)
+  push!(__eqs, W ~ ft * W_des * (port_a.p / p_in_des) * sqrt(T_in_des / port_a.T) * flow_map.y)
+  push!(__eqs, eta ~ fe * eta_des * eff_map.y)
   push!(__eqs, h_in ~ GasTurbineEngineComponents.gas_h(port_a.T, far))
   push!(__eqs, h_out ~ h_in - eta * (h_in - GasTurbineEngineComponents.gas_h(GasTurbineEngineComponents.gas_T_isentropic(port_a.T, 1 / PR, far), far)))
   push!(__eqs, T_out ~ GasTurbineEngineComponents.gas_T(h_out, far))

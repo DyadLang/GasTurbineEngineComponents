@@ -26,7 +26,7 @@ julia +dyad-3.6.0 --project=scripts scripts/generate_sensor_data.jl   # rewrites
 julia +dyad-3.6.0 --project=scripts scripts/gt_fault_estimator.jl     # writes results/
 ```
 
-The estimator takes about a minute and a half and prints its diagnosis.
+The estimator takes about five minutes and prints its diagnosis.
 
 ## The model
 
@@ -35,7 +35,7 @@ The estimator takes about a minute and a half and prints its diagnosis.
 | Component | What it models |
 |---|---|
 | `GasTurbineCore` | the engine: compressor, combustor, turbine, plenums, shaft and grid-connected generator |
-| `Compressor`, `Turbine` | simple analytic performance maps, with health inputs for flow capacity and efficiency |
+| `Compressor`, `Turbine` | performance maps from public NASA data, scaled to the design point, with health inputs for flow capacity and efficiency |
 | `Combustor`, `Plenum`, `PressureLoss` | mass and energy storage, fuel burn and pressure drops |
 | `ServiceCondition` | the wear: moves the four health inputs away from 1.0 over a set time |
 | `CoolingBleed` | cooling air from the compressor exit to the turbine nozzle and rotor, 18 % of the inlet air |
@@ -59,8 +59,8 @@ each component is held at its design value.
 | `TestHotSectionRigTransient` | combustor and turbine alone, settling at the design point |
 | `TestCoreOpenLoopTransient` | whole engine, with a 5 % fuel step |
 
-At equal load, a 20 K hotter day raises the exhaust temperature by 68 K and a badly fouled
-compressor raises it by 33 K. The reading alone does not say which one happened.
+At equal load, a 20 K hotter day raises the exhaust temperature by 72 K and a badly fouled
+compressor raises it by 35 K. The reading alone does not say which one happened.
 
 ## Finding the fault
 
@@ -70,7 +70,7 @@ and temperature, exhaust temperature, power and fuel flow.
 
 | | Injected | Estimated |
 |---|---:|---:|
-| Compressor flow capacity | 0 % | +0.09 ± 0.13 % |
+| Compressor flow capacity | 0 % | +0.08 ± 0.13 % |
 | Compressor efficiency | 0 % | +0.04 ± 0.08 % |
 | Turbine flow capacity | +2.00 % | +2.04 ± 0.13 % |
 | Turbine efficiency | −2.50 % | −2.55 ± 0.08 % |
@@ -81,7 +81,6 @@ mismatch between the two, and the filter is told the true noise levels.
 
 ## What is not here yet
 
-- Compressor and turbine maps from public sources.
 - Mismatch between the engine and the model, and a baseline fitted to each unit.
 - Estimation as a declared calibration analysis; the filter is a Julia script.
 - The fleet: many units, run in parallel and ranked.
@@ -95,7 +94,21 @@ julia +dyad-3.6.0 --project=. -e "using Pkg; Pkg.test()"
 The test groups listed in `test/runtests.jl` are independent, so one can be run alone with
 `Pkg.test(test_args = ["rigs"])`.
 
-## Data
+## Maps and data sources
+
+| Data | Source | Licence |
+|---|---|---|
+| Compressor map | `HPC.map` from [nasa/T-MATS](https://github.com/nasa/T-MATS) (public NEPP tables 3001 to 3003) | Apache 2.0 |
+| Turbine map | `HPT.map` from nasa/T-MATS (public NEPP tables 1269 and 1270) | Apache 2.0 |
+| Heat capacity | NASA TM-4513, fitted in `src/gas_properties.jl` | US government work |
+
+Unmodified copies of the maps and their licence are in [`data/maps`](./data/maps). They describe
+generic aircraft engine cores. `scripts/build_maps.jl` turns them into lookup tables of flow and
+efficiency relative to the design point, and the model multiplies those by its own design values.
+Two things are design assumptions, because no public data was found for them: the effect of
+closing the inlet guide vanes (1 % less flow per degree and a small efficiency loss), and the
+constant flow and efficiency outside the ends of the public speed lines.
+
 
 All data is synthetic. `data/gt_field_sensor_data.csv` is written by
 `scripts/generate_sensor_data.jl` from `FieldRun` plus random noise with a fixed seed. The
