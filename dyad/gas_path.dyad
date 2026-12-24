@@ -20,34 +20,78 @@ metadata {
 }
 end
 
-"Fixed pressure / temperature boundary (atmosphere at inlet or stack exit)"
+"Pressure / temperature boundary (atmosphere at the inlet). Both values are signals, so weather can change during a run."
 component Ambient
   port = GasPort() {^port}
-  parameter p_amb::Pressure = 101325.0
-  parameter T_amb::Temperature = 288.15
+  "Ambient pressure [Pa]"
+  p_amb = RealInput() {^p_amb}
+  "Ambient temperature [K]"
+  T_amb = RealInput() {^T_amb}
 relations
   port.p = p_amb
   port.T = T_amb
 metadata {
   "Dyad": {"icons": {"default": "dyad://GasTurbineEngineComponents/Ambient.svg"}},
   "_links": {
-    "port": {"Dyad": {"placement": {"icon": {"iconName": "port_a", "x1": 950, "y1": 450, "x2": 1050, "y2": 550}}}}
+    "port": {"Dyad": {"placement": {"icon": {"iconName": "port_a", "x1": 950, "y1": 450, "x2": 1050, "y2": 550}}}},
+    "p_amb": {"Dyad": {"placement": {"icon": {"iconName": "input", "x1": 200, "y1": -100, "x2": 300, "y2": 0, "rot": 90}}}},
+    "T_amb": {"Dyad": {"placement": {"icon": {"iconName": "input", "x1": 700, "y1": -100, "x2": 800, "y2": 0, "rot": 90}}}}
   }
 }
 end
 
-"Fixed pressure / temperature sink boundary (e.g. stack exit); same physics as Ambient, port drawn on the inflow side"
+"Pressure / temperature sink boundary (e.g. stack exit); same physics as Ambient, port drawn on the inflow side"
 component AmbientSink
   port = GasPort() {^port}
-  parameter p_amb::Pressure = 101325.0
-  parameter T_amb::Temperature = 288.15
+  "Ambient pressure [Pa]"
+  p_amb = RealInput() {^p_amb}
+  "Ambient temperature [K]"
+  T_amb = RealInput() {^T_amb}
 relations
   port.p = p_amb
   port.T = T_amb
 metadata {
   "Dyad": {"icons": {"default": "dyad://GasTurbineEngineComponents/Ambient.svg"}},
   "_links": {
-    "port": {"Dyad": {"placement": {"icon": {"iconName": "port_b", "x1": -50, "y1": 450, "x2": 50, "y2": 550}}}}
+    "port": {"Dyad": {"placement": {"icon": {"iconName": "port_b", "x1": -50, "y1": 450, "x2": 50, "y2": 550}}}},
+    "p_amb": {"Dyad": {"placement": {"icon": {"iconName": "input", "x1": 200, "y1": -100, "x2": 300, "y2": 0, "rot": 90}}}},
+    "T_amb": {"Dyad": {"placement": {"icon": {"iconName": "input", "x1": 700, "y1": -100, "x2": 800, "y2": 0, "rot": 90}}}}
+  }
+}
+end
+
+"""
+Weather source: ambient pressure and temperature around a mean, with an optional daily swing and an
+optional ramp to another temperature. The defaults give constant ISO conditions (15 degC, 1 atm).
+T = T_mean + dT_day*cos(2*pi*(time - t_peak)/day) + dT_ramp*clamp((time - t_ramp)/ramp, 0, 1)
+"""
+component Weather
+  "Ambient pressure [Pa]"
+  p = RealOutput() {^p}
+  "Ambient temperature [K]"
+  T = RealOutput() {^T}
+  parameter T_mean::Temperature = 288.15
+  parameter p_mean::Pressure = 101325.0
+  "Amplitude of the daily temperature swing [K]"
+  parameter dT_day::Real = 0.0
+  parameter day::Time = 86400.0
+  "Time of the daily maximum"
+  parameter t_peak::Time = 54000.0
+  "Temperature change of the ramp [K]"
+  parameter dT_ramp::Real = 0.0
+  parameter t_ramp::Time = 0.0
+  parameter ramp::Time = 1.0
+relations
+  p = p_mean
+  T = T_mean + dT_day * cos(2 * pi * (time - t_peak) / day) + dT_ramp * min(max((time - t_ramp) / ramp, 0.0), 1.0)
+metadata {
+  "Dyad": {
+    "icons": {"default": "dyad://GasTurbineEngineComponents/Weather.svg"},
+    "labels": [{"label": "$(instance)", "x": 500, "y": -60, "rot": 0}]
+  },
+  "_links": {
+    "p": {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 200, "x2": 1100, "y2": 300}}}},
+    "T": {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 700, "x2": 1100, "y2": 800}}}}
   }
 }
 end

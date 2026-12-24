@@ -78,7 +78,7 @@ Hot-section rig: fixed compressor-discharge boundary -> combustor liner loss -> 
   ### Components
   # Subcomponent cdp of type GasTurbineEngineComponents.Ambient
   __sub_cdp_overrides = __pop_subcomponent_overrides!(__overrides, "cdp")
-  push!(__systems, @named cdp = GasTurbineEngineComponents.Ambient(; p_amb=Float64(1519875.0), T_amb=679.5403, __overrides = __sub_cdp_overrides))
+  push!(__systems, @named cdp = GasTurbineEngineComponents.Ambient(; __overrides = __sub_cdp_overrides))
   # Subcomponent liner of type GasTurbineEngineComponents.PressureLoss
   __sub_liner_overrides = __pop_subcomponent_overrides!(__overrides, "liner")
   push!(__systems, @named liner = GasTurbineEngineComponents.PressureLoss(; W_nom=Float64(130.0), dp_nom=Float64(60795.0), rho_nom=7.791752, __overrides = __sub_liner_overrides))
@@ -103,6 +103,12 @@ Hot-section rig: fixed compressor-discharge boundary -> combustor liner loss -> 
   # Subcomponent fixed of type RotationalComponents.Components.Fixed
   __sub_fixed_overrides = __pop_subcomponent_overrides!(__overrides, "fixed")
   push!(__systems, @named fixed = RotationalComponents.Components.Fixed(; __overrides = __sub_fixed_overrides))
+  # Subcomponent cdp_state of type GasTurbineEngineComponents.Weather
+  __sub_cdp_state_overrides = __pop_subcomponent_overrides!(__overrides, "cdp_state")
+  push!(__systems, @named cdp_state = GasTurbineEngineComponents.Weather(; p_mean=Float64(1519875.0), T_mean=679.5403, __overrides = __sub_cdp_state_overrides))
+  # Subcomponent weather of type GasTurbineEngineComponents.Weather
+  __sub_weather_overrides = __pop_subcomponent_overrides!(__overrides, "weather")
+  push!(__systems, @named weather = GasTurbineEngineComponents.Weather(; __overrides = __sub_weather_overrides))
   # Subcomponent ft_sig of type BlockComponents.Sources.Constant
   __sub_ft_sig_overrides = __pop_subcomponent_overrides!(__overrides, "ft_sig")
   push!(__systems, @named ft_sig = BlockComponents.Sources.Constant(; k=ft_val, __overrides = __sub_ft_sig_overrides))
@@ -131,6 +137,10 @@ Hot-section rig: fixed compressor-discharge boundary -> combustor liner loss -> 
   push!(__eqs, connect(turb.port_b, exhaust.port_a))
   push!(__eqs, connect(exhaust.port_b, stack.port_a))
   push!(__eqs, connect(stack.port_b, atm.port))
+  push!(__eqs, connect(cdp_state.p, cdp.p_amb))
+  push!(__eqs, connect(cdp_state.T, cdp.T_amb))
+  push!(__eqs, connect(weather.p, atm.p_amb))
+  push!(__eqs, connect(weather.T, atm.T_amb))
   push!(__eqs, connect(fuel.y, comb.Wf))
   push!(__eqs, connect(speed.spline, turb.spline))
   push!(__eqs, connect(speed.support, fixed.spline))

@@ -5,24 +5,19 @@
 
 
 @doc Markdown.doc"""
-   Ambient(; name, p_amb, T_amb, __overrides)
+   Ambient(; name, __overrides)
 
-Fixed pressure / temperature boundary (atmosphere at inlet or stack exit)
-
-## Parameters:
-
-| Name         | Description                         | Units  |   Default value |
-| ------------ | ----------------------------------- | ------ | --------------- |
-| `p_amb`         |                          | Pa  |   101325.0 |
-| `T_amb`         |                          | K  |   288.15 |
+Pressure / temperature boundary (atmosphere at the inlet). Both values are signals, so weather can change during a run.
 
 ## Connectors
 
  * `port` - Gas-path port for a calorically perfect ideal gas, staggered-grid formulation.
 Pressure and temperature are set by volumes (or boundaries); mass and enthalpy flow
 are set by flow elements. Flow variables are positive when entering the component. ([`GasPort`](@ref))
+ * `p_amb` - This connector represents a real signal as an input to a component ([`RealInput`](@ref))
+ * `T_amb` - This connector represents a real signal as an input to a component ([`RealInput`](@ref))
 """
-@component function Ambient(; name = nothing, var"p_amb"=Float64(101325.0), var"T_amb"=288.15, __overrides = Dict{String, Any}())
+@component function Ambient(; name = nothing, __overrides = Dict{String, Any}())
   isnothing(name) && throw(ArgumentError("""
     The `name` keyword must be provided. Please consider using the `@named` macro,
     like so:
@@ -40,10 +35,6 @@ are set by flow elements. Flow variables are positive when entering the componen
   __eqs = Equation[]
   __bindings = Dict{Symbolics.SymbolicT, Symbolics.SymbolicT}()
 
-  ### Keyword argument overrides
-  haskey(__overrides, "p_amb") && (p_amb = pop!(__overrides, "p_amb"))
-  haskey(__overrides, "T_amb") && (T_amb = pop!(__overrides, "T_amb"))
-
   ### Structural Parameters (functions)
 
   ### Structural Parameters (Final)
@@ -57,16 +48,12 @@ are set by flow elements. Flow variables are positive when entering the componen
   ### Deferred assignment (default values that depend on final parameters)
 
   ### Symbolic Parameters
-  __local__p_amb = p_amb
-  append!(__params, @parameters (p_amb::Real))
-  __dyad_seed_parameter!(__initial_conditions, __bindings, p_amb, __local__p_amb)
-  __local__T_amb = T_amb
-  append!(__params, @parameters (T_amb::Real), [bounds = (0, Inf)])
-  __dyad_seed_parameter!(__initial_conditions, __bindings, T_amb, __local__T_amb)
 
   ### Final Parameters (assignments)
 
   ### Final Path Parameters
+  append!(__vars, @variables (p_amb(t)::Real), [input = true])
+  append!(__vars, @variables (T_amb(t)::Real), [input = true])
 
   ### Variables (declarations)
 

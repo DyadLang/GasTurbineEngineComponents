@@ -92,6 +92,9 @@ Shaft held at design speed. The throttle is sized so the design point is the ste
   # Subcomponent fixed of type RotationalComponents.Components.Fixed
   __sub_fixed_overrides = __pop_subcomponent_overrides!(__overrides, "fixed")
   push!(__systems, @named fixed = RotationalComponents.Components.Fixed(; __overrides = __sub_fixed_overrides))
+  # Subcomponent weather of type GasTurbineEngineComponents.Weather
+  __sub_weather_overrides = __pop_subcomponent_overrides!(__overrides, "weather")
+  push!(__systems, @named weather = GasTurbineEngineComponents.Weather(; __overrides = __sub_weather_overrides))
   # Subcomponent fc_sig of type BlockComponents.Sources.Constant
   __sub_fc_sig_overrides = __pop_subcomponent_overrides!(__overrides, "fc_sig")
   push!(__systems, @named fc_sig = BlockComponents.Sources.Constant(; k=fc_val, __overrides = __sub_fc_sig_overrides))
@@ -117,6 +120,8 @@ Shaft held at design speed. The throttle is sized so the design point is the ste
   push!(__eqs, connect(throttle.port_b, outlet.port))
   push!(__eqs, connect(speed.spline, comp.spline))
   push!(__eqs, connect(speed.support, fixed.spline))
+  push!(__eqs, connect(weather.p, inlet.p_amb, outlet.p_amb))
+  push!(__eqs, connect(weather.T, inlet.T_amb, outlet.T_amb))
   push!(__eqs, connect(fc_sig.y, comp.fc))
   push!(__eqs, connect(fe_sig.y, comp.fe))
 

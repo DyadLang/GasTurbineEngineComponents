@@ -5,22 +5,24 @@
 
 
 @doc Markdown.doc"""
-   EstimatorModel(; name, Wf_in, hcf, hce, htf, hte, __overrides)
+   EstimatorModel(; name, Wf_in, p_in, T_in, hcf, hce, htf, hte, __overrides)
 
-Estimator process model: GasTurbineCore with fuel flow and the four health factors as
-tunable parameters (held constant over each filter step).
+Estimator process model: GasTurbineCore with fuel flow, ambient conditions and the four health
+factors as tunable parameters (held constant over each filter step).
 
 ## Parameters:
 
 | Name         | Description                         | Units  |   Default value |
 | ------------ | ----------------------------------- | ------ | --------------- |
 | `Wf_in`         |                          | kg/s  |   2.676783 |
+| `p_in`         |                          | Pa  |   101325.0 |
+| `T_in`         |                          | K  |   288.15 |
 | `hcf`         |                          | --  |   1.0 |
 | `hce`         |                          | --  |   1.0 |
 | `htf`         |                          | --  |   1.0 |
 | `hte`         |                          | --  |   1.0 |
 """
-@component function EstimatorModel(; name = nothing, var"Wf_in"=2.676783, var"hcf"=Float64(1.0), var"hce"=Float64(1.0), var"htf"=Float64(1.0), var"hte"=Float64(1.0), __overrides = Dict{String, Any}())
+@component function EstimatorModel(; name = nothing, var"Wf_in"=2.676783, var"p_in"=Float64(101325.0), var"T_in"=288.15, var"hcf"=Float64(1.0), var"hce"=Float64(1.0), var"htf"=Float64(1.0), var"hte"=Float64(1.0), __overrides = Dict{String, Any}())
   isnothing(name) && throw(ArgumentError("""
     The `name` keyword must be provided. Please consider using the `@named` macro,
     like so:
@@ -40,6 +42,8 @@ tunable parameters (held constant over each filter step).
 
   ### Keyword argument overrides
   haskey(__overrides, "Wf_in") && (Wf_in = pop!(__overrides, "Wf_in"))
+  haskey(__overrides, "p_in") && (p_in = pop!(__overrides, "p_in"))
+  haskey(__overrides, "T_in") && (T_in = pop!(__overrides, "T_in"))
   haskey(__overrides, "hcf") && (hcf = pop!(__overrides, "hcf"))
   haskey(__overrides, "hce") && (hce = pop!(__overrides, "hce"))
   haskey(__overrides, "htf") && (htf = pop!(__overrides, "htf"))
@@ -61,6 +65,12 @@ tunable parameters (held constant over each filter step).
   __local__Wf_in = Wf_in
   append!(__params, @parameters (Wf_in::Real))
   __dyad_seed_parameter!(__initial_conditions, __bindings, Wf_in, __local__Wf_in)
+  __local__p_in = p_in
+  append!(__params, @parameters (p_in::Real))
+  __dyad_seed_parameter!(__initial_conditions, __bindings, p_in, __local__p_in)
+  __local__T_in = T_in
+  append!(__params, @parameters (T_in::Real), [bounds = (0, Inf)])
+  __dyad_seed_parameter!(__initial_conditions, __bindings, T_in, __local__T_in)
   __local__hcf = hcf
   append!(__params, @parameters (hcf::Real))
   __dyad_seed_parameter!(__initial_conditions, __bindings, hcf, __local__hcf)
@@ -92,6 +102,9 @@ tunable parameters (held constant over each filter step).
   # Subcomponent fuel of type BlockComponents.Sources.Constant
   __sub_fuel_overrides = __pop_subcomponent_overrides!(__overrides, "fuel")
   push!(__systems, @named fuel = BlockComponents.Sources.Constant(; k=Wf_in, __overrides = __sub_fuel_overrides))
+  # Subcomponent weather of type GasTurbineEngineComponents.Weather
+  __sub_weather_overrides = __pop_subcomponent_overrides!(__overrides, "weather")
+  push!(__systems, @named weather = GasTurbineEngineComponents.Weather(; p_mean=p_in, T_mean=T_in, __overrides = __sub_weather_overrides))
   # Subcomponent s_cf of type BlockComponents.Sources.Constant
   __sub_s_cf_overrides = __pop_subcomponent_overrides!(__overrides, "s_cf")
   push!(__systems, @named s_cf = BlockComponents.Sources.Constant(; k=hcf, __overrides = __sub_s_cf_overrides))
@@ -117,6 +130,8 @@ tunable parameters (held constant over each filter step).
 
   ### Equations
   push!(__eqs, connect(fuel.y, core.Wf))
+  push!(__eqs, connect(weather.p, core.p_amb))
+  push!(__eqs, connect(weather.T, core.T_amb))
   push!(__eqs, connect(s_cf.y, core.hc_flow))
   push!(__eqs, connect(s_ce.y, core.hc_eff))
   push!(__eqs, connect(s_tf.y, core.ht_flow))

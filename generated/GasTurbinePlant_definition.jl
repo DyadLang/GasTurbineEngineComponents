@@ -86,6 +86,9 @@ Sensor outputs: shaft speed, CDP, CDT, EGT, electrical power, fuel flow, power s
   # Subcomponent valve of type BlockComponents.Continuous.FirstOrder
   __sub_valve_overrides = __pop_subcomponent_overrides!(__overrides, "valve")
   push!(__systems, @named valve = BlockComponents.Continuous.FirstOrder(; T=0.2, __overrides = __sub_valve_overrides))
+  # Subcomponent weather of type GasTurbineEngineComponents.Weather
+  __sub_weather_overrides = __pop_subcomponent_overrides!(__overrides, "weather")
+  push!(__systems, @named weather = GasTurbineEngineComponents.Weather(; __overrides = __sub_weather_overrides))
   # Subcomponent service of type GasTurbineEngineComponents.ServiceCondition
   __sub_service_overrides = __pop_subcomponent_overrides!(__overrides, "service")
   push!(__systems, @named service = GasTurbineEngineComponents.ServiceCondition(; t_on=Float64(1430.0), t_dev=Float64(360.0), d_tf=0.02, d_te=-0.025, __overrides = __sub_service_overrides))
@@ -107,6 +110,8 @@ Sensor outputs: shaft speed, CDP, CDT, EGT, electrical power, fuel flow, power s
   push!(__eqs, connect(core.y_Pe, y_Pe, ctrl.u_m))
   push!(__eqs, connect(ctrl.y, valve.u))
   push!(__eqs, connect(valve.y, y_Wf, core.Wf))
+  push!(__eqs, connect(weather.p, core.p_amb))
+  push!(__eqs, connect(weather.T, core.T_amb))
   push!(__eqs, connect(service.y_cf, core.hc_flow))
   push!(__eqs, connect(service.y_ce, core.hc_eff))
   push!(__eqs, connect(service.y_tf, core.ht_flow))

@@ -26,6 +26,9 @@ test component TestCompressorRig
   fixed = RotationalComponents.Components.Fixed() {
     "Dyad": {"placement": {"diagram": {"x1": 200, "x2": 300, "y1": 950, "y2": 1050}}}
   }
+  weather = Weather() {
+    "Dyad": {"placement": {"diagram": {"x1": -100, "x2": 0, "y1": 300, "y2": 400}}}
+  }
   fc_sig = BlockComponents.Sources.Constant(k = fc_val) {
     "Dyad": {"placement": {"diagram": {"x1": 100, "x2": 200, "y1": 250, "y2": 350}}}
   }
@@ -39,6 +42,8 @@ relations
   connect(throttle.port_b, outlet.port) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
   connect(speed.spline, comp.spline) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 400, "y": 800}], "E": 2}], "path": {}}}
   connect(speed.support, fixed.spline) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(weather.p, inlet.p_amb, outlet.p_amb)
+  connect(weather.T, inlet.T_amb, outlet.T_amb)
   connect(fc_sig.y, comp.fc) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 350, "y": 300}], "E": 2}], "path": {}}}
   connect(fe_sig.y, comp.fe) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 450, "y": 150}], "E": 2}], "path": {}}}
   initial speed.phi = 0.0
@@ -61,7 +66,7 @@ test component TestHotSectionRig
   parameter ft_val::Real = 1.0
   parameter fe_val::Real = 1.0
   parameter Wf_val::Real = 2.676783
-  cdp = Ambient(p_amb = 1.519875e6, T_amb = 679.5403) {
+  cdp = Ambient() {
     "Dyad": {"placement": {"diagram": {"x1": 100, "x2": 200, "y1": 550, "y2": 650}}}
   }
   liner = PressureLoss(W_nom = 130.0, dp_nom = 60795.0, rho_nom = 7.791752) {
@@ -88,6 +93,12 @@ test component TestHotSectionRig
   fixed = RotationalComponents.Components.Fixed() {
     "Dyad": {"placement": {"diagram": {"x1": 550, "x2": 650, "y1": 1000, "y2": 1100}}}
   }
+  cdp_state = Weather(p_mean = 1.519875e6, T_mean = 679.5403) {
+    "Dyad": {"placement": {"diagram": {"x1": -100, "x2": 0, "y1": 400, "y2": 500}}}
+  }
+  weather = Weather() {
+    "Dyad": {"placement": {"diagram": {"x1": 1200, "x2": 1300, "y1": 300, "y2": 400}}}
+  }
   ft_sig = BlockComponents.Sources.Constant(k = ft_val) {
     "Dyad": {"placement": {"diagram": {"x1": 550, "x2": 650, "y1": 250, "y2": 350}}}
   }
@@ -104,6 +115,10 @@ relations
   connect(turb.port_b, exhaust.port_a) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
   connect(exhaust.port_b, stack.port_a) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
   connect(stack.port_b, atm.port) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(cdp_state.p, cdp.p_amb)
+  connect(cdp_state.T, cdp.T_amb)
+  connect(weather.p, atm.p_amb)
+  connect(weather.T, atm.T_amb)
   connect(fuel.y, comb.Wf) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 550, "y": 400}], "E": 2}], "path": {}}}
   connect(speed.spline, turb.spline) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 800, "y": 850}], "E": 2}], "path": {}}}
   connect(speed.support, fixed.spline) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
@@ -129,6 +144,9 @@ test component TestCoreOpenLoop
   fuel = BlockComponents.Sources.Step(offset = 2.676783, height = 0.1338, start_time = 30.0) {
     "Dyad": {"placement": {"diagram": {"x1": 350, "x2": 450, "y1": 800, "y2": 900}}}
   }
+  weather = Weather() {
+    "Dyad": {"placement": {"diagram": {"x1": 350, "x2": 450, "y1": 950, "y2": 1050}}}
+  }
   h1 = BlockComponents.Sources.Constant(k = 1.0) {
     "Dyad": {"placement": {"diagram": {"x1": 250, "x2": 350, "y1": 550, "y2": 650}}}
   }
@@ -143,6 +161,8 @@ test component TestCoreOpenLoop
   }
 relations
   connect(fuel.y, core.Wf) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(weather.p, core.p_amb)
+  connect(weather.T, core.T_amb)
   connect(h1.y, core.hc_flow) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 700, "y": 600}], "E": 2}], "path": {}}}
   connect(h2.y, core.hc_eff) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 750, "y": 450}], "E": 2}], "path": {}}}
   connect(h3.y, core.ht_flow) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 850, "y": 300}], "E": 2}], "path": {}}}

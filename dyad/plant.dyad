@@ -179,6 +179,9 @@ component GasTurbinePlant
   valve = BlockComponents.Continuous.FirstOrder(T = 0.2) {
     "Dyad": {"placement": {"diagram": {"x1": 800, "x2": 900, "y1": 650, "y2": 750}}}
   }
+  weather = Weather() {
+    "Dyad": {"placement": {"diagram": {"x1": 800, "x2": 900, "y1": 850, "y2": 950}}}
+  }
   service = ServiceCondition(t_on = 1430.0, t_dev = 360.0, d_tf = 0.02, d_te = -0.025) {
     "Dyad": {"placement": {"diagram": {"x1": 1050, "x2": 1350, "y1": 150, "y2": 450}}}
   }
@@ -223,6 +226,8 @@ relations
       "path": {}
     }
   }
+  connect(weather.p, core.p_amb) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 960, "y": 875}, {"x": 960, "y": 775}], "E": 2}], "path": {}}}
+  connect(weather.T, core.T_amb) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 1000, "y": 925}, {"x": 1000, "y": 820}], "E": 2}], "path": {}}}
   connect(service.y_cf, core.hc_flow) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
   connect(service.y_ce, core.hc_eff) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
   connect(service.y_tf, core.ht_flow) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
@@ -241,5 +246,41 @@ end
 analysis FieldRun
   extends TransientAnalysis(stop = 3600.0, saveat = 1.0, abstol = 1.0e-8, reltol = 1.0e-8)
   model = GasTurbinePlant()
+relations
+end
+
+"""
+The same unit held at constant load. The load control keeps the power, so a change in weather or
+compressor health shows up as a change in fuel flow and exhaust temperature.
+"""
+component EqualLoadPlant
+  extends GasTurbinePlant(
+    dispatch(P0 = P_load, dP1 = 0.0, dP2 = 0.0, dP3 = 0.0, dP4 = 0.0, dP5 = 0.0),
+    service(t_on = 100.0, t_dev = 200.0, d_cf = dh_cf, d_ce = dh_ce, d_tf = 0.0, d_te = 0.0),
+    weather(dT_ramp = dT_day, t_ramp = 100.0, ramp = 200.0)
+  )
+  "Electrical load"
+  parameter P_load::Power = 43.0e6
+  "Warming of the day during the run [K]"
+  parameter dT_day::Real = 0.0
+  "Change of compressor flow capacity and efficiency during the run"
+  parameter dh_cf::Real = 0.0
+  parameter dh_ce::Real = 0.0
+metadata {
+  "Dyad": {"icons": {"default": "dyad://GasTurbineEngineComponents/GasTurbinePlant.svg"}}
+}
+end
+
+"Constant load while the day warms by 20 K (15 to 35 degC), healthy engine."
+analysis HotDayAtEqualLoad
+  extends TransientAnalysis(alg = ODEAlg.AutoImplicit(), stop = 600.0, abstol = 1.0e-8, reltol = 1.0e-8)
+  model = EqualLoadPlant(dT_day = 20.0)
+relations
+end
+
+"Constant load and constant weather while the compressor fouls: -5 % flow capacity, -2 % efficiency."
+analysis FouledCompressorAtEqualLoad
+  extends TransientAnalysis(alg = ODEAlg.AutoImplicit(), stop = 600.0, abstol = 1.0e-8, reltol = 1.0e-8)
+  model = EqualLoadPlant(dh_cf = -0.05, dh_ce = -0.02)
 relations
 end

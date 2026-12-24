@@ -5,11 +5,11 @@
 
 
 @doc Markdown.doc"""
-   GasTurbineCore(; name, J, w_grid, p_amb, T_amb, __overrides)
+   GasTurbineCore(; name, J, w_grid, __overrides)
 
 Single-shaft heavy-duty gas turbine (~45 MW class, 50 Hz) connected to the grid.
 Gas path: inlet -> compressor -> CDP plenum -> liner loss -> combustor -> turbine -> exhaust plenum -> stack -> atmosphere.
-Inputs: fuel mass flow and four gas-path health factors (1.0 = new and clean).
+Inputs: fuel mass flow, ambient pressure and temperature, and four gas-path health factors (1.0 = new and clean).
 Outputs: shaft speed, compressor discharge pressure/temperature, exhaust gas temperature, electrical power.
 
 ## Parameters:
@@ -18,12 +18,12 @@ Outputs: shaft speed, compressor discharge pressure/temperature, exhaust gas tem
 | ------------ | ----------------------------------- | ------ | --------------- |
 | `J`         |                          | kg.m2  |   5000.0 |
 | `w_grid`         |                          | rad/s  |   314.159 |
-| `p_amb`         |                          | Pa  |   101325.0 |
-| `T_amb`         |                          | K  |   288.15 |
 
 ## Connectors
 
  * `Wf` - This connector represents a real signal as an input to a component ([`RealInput`](@ref))
+ * `p_amb` - This connector represents a real signal as an input to a component ([`RealInput`](@ref))
+ * `T_amb` - This connector represents a real signal as an input to a component ([`RealInput`](@ref))
  * `hc_flow` - This connector represents a real signal as an input to a component ([`RealInput`](@ref))
  * `hc_eff` - This connector represents a real signal as an input to a component ([`RealInput`](@ref))
  * `ht_flow` - This connector represents a real signal as an input to a component ([`RealInput`](@ref))
@@ -34,7 +34,7 @@ Outputs: shaft speed, compressor discharge pressure/temperature, exhaust gas tem
  * `y_EGT` - This connector represents a real signal as an output from a component ([`RealOutput`](@ref))
  * `y_Pe` - This connector represents a real signal as an output from a component ([`RealOutput`](@ref))
 """
-@component function GasTurbineCore(; name = nothing, var"J"=Float64(5000.0), var"w_grid"=314.159, var"p_amb"=Float64(101325.0), var"T_amb"=288.15, __overrides = Dict{String, Any}())
+@component function GasTurbineCore(; name = nothing, var"J"=Float64(5000.0), var"w_grid"=314.159, __overrides = Dict{String, Any}())
   isnothing(name) && throw(ArgumentError("""
     The `name` keyword must be provided. Please consider using the `@named` macro,
     like so:
@@ -55,8 +55,6 @@ Outputs: shaft speed, compressor discharge pressure/temperature, exhaust gas tem
   ### Keyword argument overrides
   haskey(__overrides, "J") && (J = pop!(__overrides, "J"))
   haskey(__overrides, "w_grid") && (w_grid = pop!(__overrides, "w_grid"))
-  haskey(__overrides, "p_amb") && (p_amb = pop!(__overrides, "p_amb"))
-  haskey(__overrides, "T_amb") && (T_amb = pop!(__overrides, "T_amb"))
 
   ### Structural Parameters (functions)
 
@@ -77,17 +75,13 @@ Outputs: shaft speed, compressor discharge pressure/temperature, exhaust gas tem
   __local__w_grid = w_grid
   append!(__params, @parameters (w_grid::Real))
   __dyad_seed_parameter!(__initial_conditions, __bindings, w_grid, __local__w_grid)
-  __local__p_amb = p_amb
-  append!(__params, @parameters (p_amb::Real))
-  __dyad_seed_parameter!(__initial_conditions, __bindings, p_amb, __local__p_amb)
-  __local__T_amb = T_amb
-  append!(__params, @parameters (T_amb::Real), [bounds = (0, Inf)])
-  __dyad_seed_parameter!(__initial_conditions, __bindings, T_amb, __local__T_amb)
 
   ### Final Parameters (assignments)
 
   ### Final Path Parameters
   append!(__vars, @variables (Wf(t)::Real), [input = true])
+  append!(__vars, @variables (p_amb(t)::Real), [input = true])
+  append!(__vars, @variables (T_amb(t)::Real), [input = true])
   append!(__vars, @variables (hc_flow(t)::Real), [input = true])
   append!(__vars, @variables (hc_eff(t)::Real), [input = true])
   append!(__vars, @variables (ht_flow(t)::Real), [input = true])
@@ -108,7 +102,7 @@ Outputs: shaft speed, compressor discharge pressure/temperature, exhaust gas tem
   ### Components
   # Subcomponent inlet of type GasTurbineEngineComponents.Ambient
   __sub_inlet_overrides = __pop_subcomponent_overrides!(__overrides, "inlet")
-  push!(__systems, @named inlet = GasTurbineEngineComponents.Ambient(; p_amb=p_amb, T_amb=T_amb, __overrides = __sub_inlet_overrides))
+  push!(__systems, @named inlet = GasTurbineEngineComponents.Ambient(; __overrides = __sub_inlet_overrides))
   # Subcomponent comp of type GasTurbineEngineComponents.Compressor
   __sub_comp_overrides = __pop_subcomponent_overrides!(__overrides, "comp")
   push!(__systems, @named comp = GasTurbineEngineComponents.Compressor(; __overrides = __sub_comp_overrides))
@@ -132,7 +126,7 @@ Outputs: shaft speed, compressor discharge pressure/temperature, exhaust gas tem
   push!(__systems, @named stack = GasTurbineEngineComponents.PressureLoss(; W_nom=132.677, dp_nom=Float64(3500.0), rho_nom=0.4408746, cp=Float64(1150.0), __overrides = __sub_stack_overrides))
   # Subcomponent atm of type GasTurbineEngineComponents.AmbientSink
   __sub_atm_overrides = __pop_subcomponent_overrides!(__overrides, "atm")
-  push!(__systems, @named atm = GasTurbineEngineComponents.AmbientSink(; p_amb=p_amb, T_amb=T_amb, __overrides = __sub_atm_overrides))
+  push!(__systems, @named atm = GasTurbineEngineComponents.AmbientSink(; __overrides = __sub_atm_overrides))
   # Subcomponent rotor of type RotationalComponents.Components.Inertia
   __sub_rotor_overrides = __pop_subcomponent_overrides!(__overrides, "rotor")
   push!(__systems, @named rotor = RotationalComponents.Components.Inertia(; J=J, __overrides = __sub_rotor_overrides))
@@ -172,6 +166,8 @@ Outputs: shaft speed, compressor discharge pressure/temperature, exhaust gas tem
   push!(__eqs, connect(stack.port_b, atm.port))
   push!(__eqs, connect(comp.spline, rotor.spline_a))
   push!(__eqs, connect(rotor.spline_b, turb.spline, gen.spline, speed.spline))
+  push!(__eqs, connect(p_amb, inlet.p_amb, atm.p_amb))
+  push!(__eqs, connect(T_amb, inlet.T_amb, atm.T_amb))
   push!(__eqs, connect(Wf, comb.Wf))
   push!(__eqs, connect(hc_flow, comp.fc))
   push!(__eqs, connect(hc_eff, comp.fe))
