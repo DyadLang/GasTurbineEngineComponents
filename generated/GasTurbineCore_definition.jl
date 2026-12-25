@@ -5,7 +5,7 @@
 
 
 @doc Markdown.doc"""
-   GasTurbineCore(; name, steady, J, w_grid, __overrides)
+   GasTurbineCore(; name, steady, J, w_grid, f_seal, __overrides)
 
 Single-shaft heavy-duty gas turbine (250 MW class, 50 Hz) connected to the grid.
 Gas path: inlet -> compressor -> CDP plenum -> liner loss -> combustor -> turbine -> exhaust plenum -> stack -> atmosphere.
@@ -14,7 +14,9 @@ ahead of the turbine, half cools the rotor and mixes in at the turbine exit.
 The stack loss includes the back pressure of an optional heat-recovery steam generator.
 Inputs: fuel mass flow, inlet guide vane closure, ambient pressure and temperature, and four gas-path
 health factors (1.0 = new and clean).
-Outputs: shaft speed, compressor discharge pressure/temperature, exhaust gas temperature, electrical power.
+The parameter f_seal scales the rotor cooling flow: worn seals let more air past the turbine.
+Outputs: shaft speed, compressor discharge pressure/temperature, exhaust gas temperature, electrical power,
+rotor cooling air flow.
 
 ## Parameters:
 
@@ -23,6 +25,7 @@ Outputs: shaft speed, compressor discharge pressure/temperature, exhaust gas tem
 | `steady`         | Steady operating points: no storage in the gas volumes, shaft held at grid speed                         | --  |   false |
 | `J`         |                          | kg.m2  |   35000.0 |
 | `w_grid`         |                          | rad/s  |   314.159 |
+| `f_seal`         | Rotor cooling flow relative to new seals                         | --  |   1.0 |
 
 ## Connectors
 
@@ -39,8 +42,9 @@ Outputs: shaft speed, compressor discharge pressure/temperature, exhaust gas tem
  * `y_T3` - This connector represents a real signal as an output from a component ([`RealOutput`](@ref))
  * `y_EGT` - This connector represents a real signal as an output from a component ([`RealOutput`](@ref))
  * `y_Pe` - This connector represents a real signal as an output from a component ([`RealOutput`](@ref))
+ * `y_Wc` - This connector represents a real signal as an output from a component ([`RealOutput`](@ref))
 """
-@component function GasTurbineCore(; name = nothing, var"steady"=false, var"J"=Float64(35000.0), var"w_grid"=314.159, __overrides = Dict{String, Any}())
+@component function GasTurbineCore(; name = nothing, var"steady"=false, var"J"=Float64(35000.0), var"w_grid"=314.159, var"f_seal"=Float64(1.0), __overrides = Dict{String, Any}())
   isnothing(name) && throw(ArgumentError("""
     The `name` keyword must be provided. Please consider using the `@named` macro,
     like so:
@@ -62,6 +66,7 @@ Outputs: shaft speed, compressor discharge pressure/temperature, exhaust gas tem
   haskey(__overrides, "steady") && (steady = pop!(__overrides, "steady"))
   haskey(__overrides, "J") && (J = pop!(__overrides, "J"))
   haskey(__overrides, "w_grid") && (w_grid = pop!(__overrides, "w_grid"))
+  haskey(__overrides, "f_seal") && (f_seal = pop!(__overrides, "f_seal"))
 
   ### Structural Parameters (functions)
 
@@ -82,6 +87,9 @@ Outputs: shaft speed, compressor discharge pressure/temperature, exhaust gas tem
   __local__w_grid = w_grid
   append!(__params, @parameters (w_grid::Real))
   __dyad_seed_parameter!(__initial_conditions, __bindings, w_grid, __local__w_grid)
+  __local__f_seal = f_seal
+  append!(__params, @parameters (f_seal::Real), [description = "Rotor cooling flow relative to new seals"])
+  __dyad_seed_parameter!(__initial_conditions, __bindings, f_seal, __local__f_seal)
 
   ### Final Parameters (assignments)
 
@@ -99,6 +107,7 @@ Outputs: shaft speed, compressor discharge pressure/temperature, exhaust gas tem
   append!(__vars, @variables (y_T3(t)::Real), [output = true])
   append!(__vars, @variables (y_EGT(t)::Real), [output = true])
   append!(__vars, @variables (y_Pe(t)::Real), [output = true])
+  append!(__vars, @variables (y_Wc(t)::Real), [output = true])
 
   ### Variables (declarations)
 
@@ -128,7 +137,7 @@ Outputs: shaft speed, compressor discharge pressure/temperature, exhaust gas tem
   push!(__systems, @named nozzle_bleed = GasTurbineEngineComponents.CoolingBleed(; W_nom=Float64(54.0), PR_nom=1.0416667, __overrides = __sub_nozzle_bleed_overrides))
   # Subcomponent rotor_bleed of type GasTurbineEngineComponents.CoolingBleed
   __sub_rotor_bleed_overrides = __pop_subcomponent_overrides!(__overrides, "rotor_bleed")
-  push!(__systems, @named rotor_bleed = GasTurbineEngineComponents.CoolingBleed(; W_nom=Float64(54.0), PR_nom=4.2572, __overrides = __sub_rotor_bleed_overrides))
+  push!(__systems, @named rotor_bleed = GasTurbineEngineComponents.CoolingBleed(; W_nom=Float64(54.0), PR_nom=4.2572, f=f_seal, __overrides = __sub_rotor_bleed_overrides))
   # Subcomponent turb of type GasTurbineEngineComponents.Turbine
   __sub_turb_overrides = __pop_subcomponent_overrides!(__overrides, "turb")
   push!(__systems, @named turb = GasTurbineEngineComponents.Turbine(; __overrides = __sub_turb_overrides))
@@ -192,6 +201,7 @@ Outputs: shaft speed, compressor discharge pressure/temperature, exhaust gas tem
   push!(__eqs, connect(cdp_sensor.p, y_P3))
   push!(__eqs, connect(cdp_sensor.T, y_T3))
   push!(__eqs, connect(egt_sensor.T, y_EGT))
+  push!(__eqs, connect(rotor_bleed.W_out, y_Wc))
   push!(__eqs, connect(gen.P_out, y_Pe))
 
   ### Control Structures

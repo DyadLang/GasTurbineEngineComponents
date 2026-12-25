@@ -11,9 +11,9 @@ import ModelingToolkit
     # The committed logs are what the code writes, column by column. 1e-5 is about 0.004 standard deviations of the
     # best sensor and leaves room for other processors.
     mktempdir() do dir
-        GT.write_logs(unit, dir)
-        for week in ("clean", "recent")
-            fresh, stored = (CSV.read(joinpath(d, "example_$week.csv"), DataFrame) for d in (dir, logs))
+        for unit in (GT.EXAMPLE_UNIT, GT.EXAMPLE_SEAL_UNIT), week in ("clean", "recent")
+            GT.write_logs(unit, dir; weeks = (Symbol(week),))
+            fresh, stored = (CSV.read(joinpath(d, "$(unit.name)_$week.csv"), DataFrame) for d in (dir, logs))
             @test nrow(stored) == 168 && names(stored) == names(fresh)
             for column in names(stored)
                 scale = max(1.0, maximum(abs, stored[!, column]))          # closed vanes read 0 degrees

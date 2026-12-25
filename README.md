@@ -14,8 +14,7 @@ sensors what went wrong, how badly and when:
 
 Built with [Dyad](https://help.juliahub.com/dyad).
 
-> **Status: second milestone of three** of the demo planned in
-> [DyadDemos#64](https://github.com/DyadLang/DyadDemos/issues/64). See [What is not here yet](#what-is-not-here-yet).
+> Part of the demo planned in [DyadDemos#64](https://github.com/DyadLang/DyadDemos/issues/64).
 
 ## Getting started
 
@@ -43,7 +42,7 @@ The figure is drawn from the diagram metadata in `dyad/engine.dyad`. Dyad Studio
 | `Compressor`, `Turbine` | performance maps from public NASA data, scaled to the design point, with health inputs for flow capacity and efficiency |
 | `Combustor`, `Plenum`, `PressureLoss` | mass and energy storage, fuel burn and pressure drops |
 | `ServiceCondition` | the wear: moves the four health inputs away from 1.0 over a set time |
-| `CoolingBleed` | cooling air from the compressor exit to the turbine nozzle and rotor, 18 % of the inlet air |
+| `CoolingBleed` | cooling air from the compressor exit to the turbine nozzle and rotor, 18 % of the inlet air; worn seals let more of it through to the rotor |
 | `UnitController` | load control, exhaust-temperature limit and inlet guide vane schedule |
 | `GasTurbinePlant` | the engine under `UnitController`, following `LoadDispatch` |
 | `EstimatorModel` | the same engine with fuel flow and health as parameters, used by the estimator |
@@ -67,6 +66,7 @@ each component is held at its design value.
 | `UnitWeek` | one week of a unit under changing load and weather, 168 hourly records |
 | `BaselineFit` | calibration of the four baseline factors on a week when the unit was clean |
 | `HealthEstimate` | calibration of the four health factors on a recent week, with the baseline held |
+| `BaselineFitWithSeals`, `HealthEstimateWithSeals` | the same two with the rotor cooling flow as a fifth factor and a fifth sensor |
 | `LoggedWeek` | the logged week of a unit with given factors; two of these runs show what a factor does to the sensors |
 | `BaseLoadCapability` | output and heat rate at base load on an ISO day |
 | `TestCompressorRigTransient` | compressor alone, settling at its design point |
@@ -211,6 +211,39 @@ Time grows in proportion to the number of units, because no unit depends on anot
 faster; each takes 3 to 5 GB of memory. In the fleet of 500, 4 units have a factor that misses the target of 0.5
 points, and the largest error is 0.56.
 
+## Worn seals
+
+Worn seals let more cooling air through to the turbine rotor. The four sensors above cannot see that. To check, the
+readings of one week are linearized around the clean engine, and the sensor noise gives the uncertainty each factor
+would have at best:
+
+| Standard error, in points | 4 factors, 4 sensors | 5 factors, 4 sensors | 5 factors, 5 sensors |
+|---|---:|---:|---:|
+| Compressor flow capacity | 0.07 | 0.07 | 0.07 |
+| Compressor efficiency | 0.04 | 0.04 | 0.04 |
+| Turbine flow capacity | 0.08 | **2.6** | 0.08 |
+| Turbine efficiency | 0.03 | **1.3** | 0.03 |
+| Rotor cooling flow | | **33** | 0.08 |
+
+A week of changing load and weather does not help: 10 % more cooling flow gives almost the same readings as a turbine
+with 0.8 % more flow and 0.4 % less efficiency. So seal wear is only estimated for a unit that has one more sensor, a
+flow meter in the rotor cooling line with 1 % noise. That is an assumption of this demo. Cooling lines that run outside the
+casing have room for one, but we found no public source for how common they are.
+
+For the example unit with worn seals:
+
+| | Injected | Error with the flow meter | Error of the four-factor fit without it |
+|---|---:|---:|---:|
+| Compressor flow capacity | −4.0 % | −0.15 | −0.25 |
+| Compressor efficiency | −1.2 % | +0.04 | +0.08 |
+| Turbine flow capacity | +2.0 % | +0.22 | **+1.75** |
+| Turbine efficiency | −2.0 % | −0.11 | **−0.88** |
+| Rotor cooling flow | +20 % | +0.06 | not estimated |
+
+Without the meter the fit looks good and blames the turbine. The fleets above have no seal wear and no flow meter; on a
+real unit, "turbine erosion" from four sensors can also mean worn seals. That seals wear and leak more over time is
+described in [US patent 9593590](https://patents.google.com/patent/US9593590B2/en).
+
 ## Finding the fault while it happens
 
 `scripts/gt_fault_estimator.jl` is an unscented Kalman filter whose process model is the
@@ -230,7 +263,6 @@ mismatch between the two, and the filter is told the true noise levels.
 
 ## What is not here yet
 
-- Seal wear as a fifth kind of damage.
 - Following the health of one unit over months.
 
 ## Tests
@@ -240,8 +272,8 @@ julia +dyad-3.6.0 --project=. -e "using Pkg; Pkg.test()"
 ```
 
 The test groups listed in `test/runtests.jl` are independent, so one can be run alone with
-`Pkg.test(test_args = ["rigs"])`. `estimation`, `fleet` and `fleet50` take longest. `fleet50` starts two
-worker processes, which take 3 to 5 GB of memory each, and took 50 minutes on a busy machine.
+`Pkg.test(test_args = ["rigs"])`. `estimation`, `fleet`, `fleet50` and `seal_wear` take longest.
+`fleet50` starts two worker processes, which take 3 to 5 GB of memory each, and took 50 minutes on a busy machine.
 
 ## Maps and data sources
 

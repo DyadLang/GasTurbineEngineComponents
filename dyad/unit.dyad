@@ -2,7 +2,7 @@
 One unit of the fleet: the GasTurbineCore together with everything that makes this unit different from
 the reference engine, and its sensors.
 
-Each of the four gas-path factors is the product of two parts:
+Each of the four gas-path factors, and the rotor cooling flow, is the product of two parts:
 - b_* is the baseline of the unit, which covers build tolerance and map error. BaselineFit finds it once,
   from an early window when the unit is known to be clean.
 - h_* is the health, 1.0 when clean. HealthEstimate finds it later, with the baseline held.
@@ -16,50 +16,57 @@ component GasTurbineUnit
   "Steady operating points, see GasTurbineCore"
   structural parameter steady::Boolean = false
   "Fuel flow [kg/s]"
-  Wf = RealInput() {"Dyad": {"placement": {"icon": {"iconName": "input", "x1": -100, "y1": 90, "x2": 0, "y2": 190}, "diagram": {"x1": 0, "y1": 450, "x2": 100, "y2": 550}}}}
+  Wf = RealInput() {"Dyad": {"placement": {"icon": {"iconName": "input", "x1": -100, "y1": 90, "x2": 0, "y2": 190}, "diagram": {"x1": 0, "y1": 600, "x2": 100, "y2": 700}}}}
   "Inlet guide vane closure [deg]"
-  igv = RealInput() {"Dyad": {"placement": {"icon": {"iconName": "input", "x1": -100, "y1": 330, "x2": 0, "y2": 430}, "diagram": {"x1": 0, "y1": 550, "x2": 100, "y2": 650}}}}
+  igv = RealInput() {"Dyad": {"placement": {"icon": {"iconName": "input", "x1": -100, "y1": 330, "x2": 0, "y2": 430}, "diagram": {"x1": 0, "y1": 500, "x2": 100, "y2": 600}}}}
   "Ambient pressure [Pa]"
-  p_amb = RealInput() {"Dyad": {"placement": {"icon": {"iconName": "input", "x1": -100, "y1": 570, "x2": 0, "y2": 670}, "diagram": {"x1": 0, "y1": 650, "x2": 100, "y2": 750}}}}
+  p_amb = RealInput() {"Dyad": {"placement": {"icon": {"iconName": "input", "x1": -100, "y1": 570, "x2": 0, "y2": 670}, "diagram": {"x1": 0, "y1": 700, "x2": 100, "y2": 800}}}}
   "Ambient temperature [K]"
-  T_amb = RealInput() {"Dyad": {"placement": {"icon": {"iconName": "input", "x1": -100, "y1": 810, "x2": 0, "y2": 910}, "diagram": {"x1": 0, "y1": 750, "x2": 100, "y2": 850}}}}
+  T_amb = RealInput() {"Dyad": {"placement": {"icon": {"iconName": "input", "x1": -100, "y1": 810, "x2": 0, "y2": 910}, "diagram": {"x1": 0, "y1": 800, "x2": 100, "y2": 900}}}}
   "Compressor discharge pressure [Pa]"
-  y_P3 = RealOutput() {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 50, "x2": 1100, "y2": 150}, "diagram": {"x1": 1000, "y1": 250, "x2": 1100, "y2": 350}}}}
+  y_P3 = RealOutput() {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 50, "x2": 1100, "y2": 150}, "diagram": {"x1": 1000, "y1": 300, "x2": 1100, "y2": 400}}}}
   "Compressor discharge temperature [K]"
-  y_T3 = RealOutput() {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 160, "x2": 1100, "y2": 260}, "diagram": {"x1": 1000, "y1": 350, "x2": 1100, "y2": 450}}}}
+  y_T3 = RealOutput() {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 160, "x2": 1100, "y2": 260}, "diagram": {"x1": 1000, "y1": 400, "x2": 1100, "y2": 500}}}}
   "Exhaust gas temperature [K]"
-  y_EGT = RealOutput() {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 270, "x2": 1100, "y2": 370}, "diagram": {"x1": 1000, "y1": 450, "x2": 1100, "y2": 550}}}}
+  y_EGT = RealOutput() {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 270, "x2": 1100, "y2": 370}, "diagram": {"x1": 1000, "y1": 500, "x2": 1100, "y2": 600}}}}
   "Electrical power [W]"
-  y_Pe = RealOutput() {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 380, "x2": 1100, "y2": 480}, "diagram": {"x1": 1000, "y1": 550, "x2": 1100, "y2": 650}}}}
+  y_Pe = RealOutput() {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 380, "x2": 1100, "y2": 480}, "diagram": {"x1": 1000, "y1": 600, "x2": 1100, "y2": 700}}}}
   "Compressor discharge pressure divided by its noise"
-  z_P3 = RealOutput() {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 510, "x2": 1100, "y2": 610}, "diagram": {"x1": 1000, "y1": 650, "x2": 1100, "y2": 750}}}}
+  z_P3 = RealOutput() {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 510, "x2": 1100, "y2": 610}, "diagram": {"x1": 1000, "y1": 850, "x2": 1100, "y2": 950}}}}
   "Compressor discharge temperature divided by its noise"
-  z_T3 = RealOutput() {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 620, "x2": 1100, "y2": 720}, "diagram": {"x1": 1000, "y1": 750, "x2": 1100, "y2": 850}}}}
+  z_T3 = RealOutput() {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 620, "x2": 1100, "y2": 720}, "diagram": {"x1": 1000, "y1": 950, "x2": 1100, "y2": 1050}}}}
   "Exhaust gas temperature divided by its noise"
-  z_EGT = RealOutput() {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 730, "x2": 1100, "y2": 830}, "diagram": {"x1": 1000, "y1": 850, "x2": 1100, "y2": 950}}}}
+  z_EGT = RealOutput() {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 730, "x2": 1100, "y2": 830}, "diagram": {"x1": 1000, "y1": 1050, "x2": 1100, "y2": 1150}}}}
   "Electrical power divided by its noise"
-  z_Pe = RealOutput() {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 840, "x2": 1100, "y2": 940}, "diagram": {"x1": 1000, "y1": 950, "x2": 1100, "y2": 1050}}}}
-  "Baseline: compressor flow capacity, compressor efficiency, turbine flow capacity, turbine efficiency"
+  z_Pe = RealOutput() {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 840, "x2": 1100, "y2": 940}, "diagram": {"x1": 1000, "y1": 1150, "x2": 1100, "y2": 1250}}}}
+  "Rotor cooling air flow [kg/s]"
+  y_Wc = RealOutput() {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": -60, "x2": 1100, "y2": 40}, "diagram": {"x1": 1000, "y1": 700, "x2": 1100, "y2": 800}}}}
+  "Rotor cooling air flow divided by its noise"
+  z_Wc = RealOutput() {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 950, "x2": 1100, "y2": 1050}, "diagram": {"x1": 1000, "y1": 1250, "x2": 1100, "y2": 1350}}}}
+  "Baseline: compressor flow capacity, compressor efficiency, turbine flow capacity, turbine efficiency, rotor cooling flow"
   parameter b_cf::Real = 1.0
   parameter b_ce::Real = 1.0
   parameter b_tf::Real = 1.0
   parameter b_te::Real = 1.0
+  parameter b_sl::Real = 1.0
   "Health, in the same order"
   parameter h_cf::Real = 1.0
   parameter h_ce::Real = 1.0
   parameter h_tf::Real = 1.0
   parameter h_te::Real = 1.0
+  parameter h_sl::Real = 1.0
   "Map shape error, in the same order: relative change per unit of corrected speed (flow) or pressure coordinate (efficiency)"
   parameter tilt_cf::Real = 0.0
   parameter tilt_ce::Real = 0.0
   parameter tilt_tf::Real = 0.0
   parameter tilt_te::Real = 0.0
-  "Sensor noise: 0.25 % of the design reading for P3, T3 and EGT, 0.5 % for power"
+  "Sensor noise: 0.25 % of the design reading for P3, T3 and EGT, 0.5 % for power, 1 % for the cooling flow"
   parameter s_P3::Pressure = 4559.6
   parameter s_T3::Temperature = 1.7388
   parameter s_EGT::Temperature = 2.2185
   parameter s_Pe::Power = 1.25e6
-  core = GasTurbineCore(steady = steady, comp(tilt_flow = tilt_cf, tilt_eff = tilt_ce), turb(tilt_flow = tilt_tf, tilt_eff = tilt_te)) {"Dyad": {"placement": {"diagram": {"x1": 350, "y1": 450, "x2": 750, "y2": 850}}}}
+  parameter s_Wc::MassFlowRate = 0.54
+  core = GasTurbineCore(steady = steady, f_seal = b_sl * h_sl, comp(tilt_flow = tilt_cf, tilt_eff = tilt_ce), turb(tilt_flow = tilt_tf, tilt_eff = tilt_te)) {"Dyad": {"placement": {"diagram": {"x1": 350, "y1": 450, "x2": 750, "y2": 850}}}}
 relations
   core.hc_flow = b_cf * h_cf
   core.hc_eff = b_ce * h_ce
@@ -69,14 +76,16 @@ relations
   z_T3 = y_T3 / s_T3
   z_EGT = y_EGT / s_EGT
   z_Pe = y_Pe / s_Pe
+  z_Wc = y_Wc / s_Wc
   connect(Wf, core.Wf) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
   connect(igv, core.igv) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
   connect(p_amb, core.p_amb) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
-  connect(T_amb, core.T_amb) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
-  connect(core.y_P3, y_P3) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
-  connect(core.y_T3, y_T3) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
-  connect(core.y_EGT, y_EGT) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
-  connect(core.y_Pe, y_Pe) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(T_amb, core.T_amb) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 200, "y": 850}, {"x": 200, "y": 810}], "E": 2}], "path": {}}}
+  connect(core.y_P3, y_P3) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 830, "y": 583.3333}, {"x": 830, "y": 350}], "E": 2}], "path": {}}}
+  connect(core.y_T3, y_T3) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 870, "y": 650}, {"x": 870, "y": 450}], "E": 2}], "path": {}}}
+  connect(core.y_EGT, y_EGT) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 910, "y": 716.6667}, {"x": 910, "y": 550}], "E": 2}], "path": {}}}
+  connect(core.y_Wc, y_Wc) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 975, "y": 830}, {"x": 975, "y": 750}], "E": 2}], "path": {}}}
+  connect(core.y_Pe, y_Pe) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 945, "y": 783.3333}, {"x": 945, "y": 650}], "E": 2}], "path": {}}}
 metadata {
   "Dyad": {
     "icons": {"default": "dyad://GasTurbineEngineComponents/GasTurbineUnit.svg"},
@@ -94,17 +103,19 @@ storage terms (steady = true).
 component LoggedUnit
   "Hourly log of the unit: a CSV file with the columns timestamp, p_amb, T_amb, IGV, Wf and the sensors"
   structural parameter log_file::String = "dyad://GasTurbineEngineComponents/logs/example_recent.csv"
-  "Baseline: compressor flow capacity and efficiency, turbine flow capacity and efficiency"
+  "Baseline: compressor flow capacity and efficiency, turbine flow capacity and efficiency, rotor cooling flow"
   parameter b_cf::Real = 1.0
   parameter b_ce::Real = 1.0
   parameter b_tf::Real = 1.0
   parameter b_te::Real = 1.0
-  "Health: compressor flow capacity and efficiency, turbine flow capacity and efficiency"
+  parameter b_sl::Real = 1.0
+  "Health: compressor flow capacity and efficiency, turbine flow capacity and efficiency, rotor cooling flow"
   parameter h_cf::Real = 1.0
   parameter h_ce::Real = 1.0
   parameter h_tf::Real = 1.0
   parameter h_te::Real = 1.0
-  unit = GasTurbineUnit(steady = true, b_cf = b_cf, b_ce = b_ce, b_tf = b_tf, b_te = b_te, h_cf = h_cf, h_ce = h_ce, h_tf = h_tf, h_te = h_te) {"Dyad": {"placement": {"diagram": {"x1": 600, "y1": 300, "x2": 900, "y2": 600}}}}
+  parameter h_sl::Real = 1.0
+  unit = GasTurbineUnit(steady = true, b_cf = b_cf, b_ce = b_ce, b_tf = b_tf, b_te = b_te, b_sl = b_sl, h_cf = h_cf, h_ce = h_ce, h_tf = h_tf, h_te = h_te, h_sl = h_sl) {"Dyad": {"placement": {"diagram": {"x1": 600, "y1": 300, "x2": 900, "y2": 600}}}}
   fuel = BlockComponents.Tables.Interpolation(dataset = DyadData.DyadTimeseries(log_file, independent_var = "timestamp", dependent_vars = ["Wf"]), interpolation_type = BlockComponents.InterpolationType.AkimaInterpolation(), extrapolation_type = BlockComponents.ExtrapolationType.Constant()) {"Dyad": {"placement": {"diagram": {"x1": 200, "y1": 100, "x2": 300, "y2": 200}}}}
   vanes = BlockComponents.Tables.Interpolation(dataset = DyadData.DyadTimeseries(log_file, independent_var = "timestamp", dependent_vars = ["IGV"]), interpolation_type = BlockComponents.InterpolationType.AkimaInterpolation(), extrapolation_type = BlockComponents.ExtrapolationType.Constant()) {"Dyad": {"placement": {"diagram": {"x1": 200, "y1": 300, "x2": 300, "y2": 400}}}}
   pressure = BlockComponents.Tables.Interpolation(dataset = DyadData.DyadTimeseries(log_file, independent_var = "timestamp", dependent_vars = ["p_amb"]), interpolation_type = BlockComponents.InterpolationType.AkimaInterpolation(), extrapolation_type = BlockComponents.ExtrapolationType.Constant()) {"Dyad": {"placement": {"diagram": {"x1": 200, "y1": 500, "x2": 300, "y2": 600}}}}
@@ -141,10 +152,12 @@ component ControlledUnit
   parameter b_ce::Real = 1.0
   parameter b_tf::Real = 1.0
   parameter b_te::Real = 1.0
+  parameter b_sl::Real = 1.0
   parameter h_cf::Real = 1.0
   parameter h_ce::Real = 1.0
   parameter h_tf::Real = 1.0
   parameter h_te::Real = 1.0
+  parameter h_sl::Real = 1.0
   parameter tilt_cf::Real = 0.0
   parameter tilt_ce::Real = 0.0
   parameter tilt_tf::Real = 0.0
@@ -152,7 +165,7 @@ component ControlledUnit
   ctrl = UnitController() {"Dyad": {"placement": {"diagram": {"x1": 250, "y1": 250, "x2": 450, "y2": 450}}}}
   valve = BlockComponents.Continuous.FirstOrder(T = 0.2) {"Dyad": {"placement": {"diagram": {"x1": 550, "y1": 250, "x2": 650, "y2": 350}}}}
   vanes = BlockComponents.Continuous.FirstOrder(T = 2.0) {"Dyad": {"placement": {"diagram": {"x1": 550, "y1": 400, "x2": 650, "y2": 500}}}}
-  unit = GasTurbineUnit(b_cf = b_cf, b_ce = b_ce, b_tf = b_tf, b_te = b_te, h_cf = h_cf, h_ce = h_ce, h_tf = h_tf, h_te = h_te, tilt_cf = tilt_cf, tilt_ce = tilt_ce, tilt_tf = tilt_tf, tilt_te = tilt_te) {"Dyad": {"placement": {"diagram": {"x1": 850, "y1": 300, "x2": 1150, "y2": 600}}}}
+  unit = GasTurbineUnit(b_cf = b_cf, b_ce = b_ce, b_tf = b_tf, b_te = b_te, b_sl = b_sl, h_cf = h_cf, h_ce = h_ce, h_tf = h_tf, h_te = h_te, h_sl = h_sl, tilt_cf = tilt_cf, tilt_ce = tilt_ce, tilt_tf = tilt_tf, tilt_te = tilt_te) {"Dyad": {"placement": {"diagram": {"x1": 850, "y1": 300, "x2": 1150, "y2": 600}}}}
 relations
   initial valve.x = ctrl.y
   initial vanes.x = ctrl.igv
@@ -160,7 +173,7 @@ relations
   connect(unit.y_Pe, ctrl.P_meas) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 1220, "y": 429}, {"x": 1220, "y": 130}, {"x": 200, "y": 130}, {"x": 200, "y": 312}], "E": 2}], "path": {}}}
   connect(unit.y_EGT, ctrl.EGT) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 1240, "y": 396}, {"x": 1240, "y": 110}, {"x": 180, "y": 110}, {"x": 180, "y": 350}], "E": 2}], "path": {}}}
   connect(unit.y_P3, ctrl.P3) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 1200, "y": 330}, {"x": 1200, "y": 150}, {"x": 220, "y": 150}, {"x": 220, "y": 388}], "E": 2}], "path": {}}}
-  connect(p_amb, ctrl.p_amb, unit.p_amb) {"Dyad": {"edges": [{"S": 1, "M": [], "E": -1}, {"S": 2, "M": [{"x": 200, "y": 426}, {"x": 200, "y": 650}], "E": -1}, {"S": 3, "M": [{"x": 750, "y": 486}, {"x": 750, "y": 650}], "E": -1}], "path": {}}}
+  connect(p_amb, ctrl.p_amb, unit.p_amb) {"Dyad": {"edges": [{"S": 1, "M": [], "E": -1}, {"S": 2, "M": [{"x": 200, "y": 426}], "E": -1}, {"S": 3, "M": [{"x": 750, "y": 486}, {"x": 750, "y": 650}], "E": -1}], "junctions": [{"x": 200, "y": 650}], "path": {}}}
   connect(T_amb, unit.T_amb) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 800, "y": 750}, {"x": 800, "y": 558}], "E": 2}], "path": {}}}
   connect(ctrl.y, valve.u) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 500, "y": 310}, {"x": 500, "y": 300}], "E": 2}], "path": {}}}
   connect(ctrl.igv, vanes.u) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 500, "y": 390}, {"x": 500, "y": 450}], "E": 2}], "path": {}}}
@@ -185,15 +198,17 @@ component ScheduledUnit
   parameter b_ce::Real = 1.0
   parameter b_tf::Real = 1.0
   parameter b_te::Real = 1.0
+  parameter b_sl::Real = 1.0
   parameter h_cf::Real = 1.0
   parameter h_ce::Real = 1.0
   parameter h_tf::Real = 1.0
   parameter h_te::Real = 1.0
+  parameter h_sl::Real = 1.0
   parameter tilt_cf::Real = 0.0
   parameter tilt_ce::Real = 0.0
   parameter tilt_tf::Real = 0.0
   parameter tilt_te::Real = 0.0
-  plant = ControlledUnit(b_cf = b_cf, b_ce = b_ce, b_tf = b_tf, b_te = b_te, h_cf = h_cf, h_ce = h_ce, h_tf = h_tf, h_te = h_te, tilt_cf = tilt_cf, tilt_ce = tilt_ce, tilt_tf = tilt_tf, tilt_te = tilt_te) {"Dyad": {"placement": {"diagram": {"x1": 600, "y1": 250, "x2": 900, "y2": 550}}}}
+  plant = ControlledUnit(b_cf = b_cf, b_ce = b_ce, b_tf = b_tf, b_te = b_te, b_sl = b_sl, h_cf = h_cf, h_ce = h_ce, h_tf = h_tf, h_te = h_te, h_sl = h_sl, tilt_cf = tilt_cf, tilt_ce = tilt_ce, tilt_tf = tilt_tf, tilt_te = tilt_te) {"Dyad": {"placement": {"diagram": {"x1": 600, "y1": 250, "x2": 900, "y2": 550}}}}
   load = BlockComponents.Tables.Interpolation(dataset = DyadData.DyadTimeseries(schedule_file, independent_var = "timestamp", dependent_vars = ["P_set"]), interpolation_type = BlockComponents.InterpolationType.LinearInterpolation(), extrapolation_type = BlockComponents.ExtrapolationType.Constant()) {"Dyad": {"placement": {"diagram": {"x1": 200, "y1": 200, "x2": 300, "y2": 300}}}}
   pressure = BlockComponents.Tables.Interpolation(dataset = DyadData.DyadTimeseries(schedule_file, independent_var = "timestamp", dependent_vars = ["p_amb"]), interpolation_type = BlockComponents.InterpolationType.LinearInterpolation(), extrapolation_type = BlockComponents.ExtrapolationType.Constant()) {"Dyad": {"placement": {"diagram": {"x1": 200, "y1": 350, "x2": 300, "y2": 450}}}}
   temperature = BlockComponents.Tables.Interpolation(dataset = DyadData.DyadTimeseries(schedule_file, independent_var = "timestamp", dependent_vars = ["T_amb"]), interpolation_type = BlockComponents.InterpolationType.LinearInterpolation(), extrapolation_type = BlockComponents.ExtrapolationType.Constant()) {"Dyad": {"placement": {"diagram": {"x1": 200, "y1": 500, "x2": 300, "y2": 600}}}}
@@ -222,11 +237,13 @@ component BaseLoadUnit
   parameter b_ce::Real = 1.0
   parameter b_tf::Real = 1.0
   parameter b_te::Real = 1.0
+  parameter b_sl::Real = 1.0
   parameter h_cf::Real = 1.0
   parameter h_ce::Real = 1.0
   parameter h_tf::Real = 1.0
   parameter h_te::Real = 1.0
-  plant = ControlledUnit(b_cf = b_cf, b_ce = b_ce, b_tf = b_tf, b_te = b_te, h_cf = h_cf, h_ce = h_ce, h_tf = h_tf, h_te = h_te) {"Dyad": {"placement": {"diagram": {"x1": 600, "y1": 250, "x2": 900, "y2": 550}}}}
+  parameter h_sl::Real = 1.0
+  plant = ControlledUnit(b_cf = b_cf, b_ce = b_ce, b_tf = b_tf, b_te = b_te, b_sl = b_sl, h_cf = h_cf, h_ce = h_ce, h_tf = h_tf, h_te = h_te, h_sl = h_sl) {"Dyad": {"placement": {"diagram": {"x1": 600, "y1": 250, "x2": 900, "y2": 550}}}}
   demand = BlockComponents.Sources.Constant(k = 400.0e6) {"Dyad": {"placement": {"diagram": {"x1": 200, "y1": 200, "x2": 300, "y2": 300}}}}
   weather = Weather() {"Dyad": {"placement": {"diagram": {"x1": 200, "y1": 400, "x2": 300, "y2": 500}}}}
 relations
@@ -309,7 +326,8 @@ analysis HealthEstimate
   parameter b_ce::Real = 1.0
   parameter b_tf::Real = 1.0
   parameter b_te::Real = 1.0
-  model = LoggedUnit(log_file = "dyad://GasTurbineEngineComponents/logs/example_recent.csv", b_cf = b_cf, b_ce = b_ce, b_tf = b_tf, b_te = b_te)
+  parameter b_sl::Real = 1.0
+  model = LoggedUnit(log_file = "dyad://GasTurbineEngineComponents/logs/example_recent.csv", b_cf = b_cf, b_ce = b_ce, b_tf = b_tf, b_te = b_te, b_sl = b_sl)
 relations
 end
 
@@ -327,5 +345,58 @@ analysis LoggedWeek
     reltol = 1.0e-7
   )
   model = LoggedUnit()
+relations
+end
+
+"""
+BaselineFit with the rotor cooling flow as a fifth factor. It needs a unit with a flow meter in the rotor cooling line:
+the other four sensors cannot tell more cooling flow from turbine wear.
+"""
+analysis BaselineFitWithSeals
+  extends DyadModelOptimizer.CalibrationAnalysis(
+    alg = ODEAlg.Rodas5P(),
+    stop = 604800.0,
+    abstol = 1.0e-3,
+    reltol = 1.0e-3,
+    dtmax = 1800.0,
+    data = DyadData.DyadTimeseries("dyad://GasTurbineEngineComponents/logs/example_seals_clean.csv", independent_var = "timestamp", dependent_vars = ["z_P3", "z_T3", "z_EGT", "z_Pe", "z_Wc"]),
+    depvars_names = ["unit.z_P3", "unit.z_T3", "unit.z_EGT", "unit.z_Pe", "unit.z_Wc"],
+    search_space_names = ["b_cf", "b_ce", "b_tf", "b_te", "b_sl"],
+    search_space_lb = [0.94, 0.94, 0.94, 0.94, 0.8],
+    search_space_ub = [1.06, 1.06, 1.06, 1.06, 1.2],
+    calibration_alg = DyadModelOptimizer.CalibrationAlg.SingleShooting(),
+    optimizer_abstol = 1.0,
+    optimizer_maxiters = 50
+  )
+  model = LoggedUnit(log_file = "dyad://GasTurbineEngineComponents/logs/example_seals_clean.csv")
+relations
+end
+
+"""
+HealthEstimate with the rotor cooling flow as a fifth factor. h_sl = 1.2 means that worn seals pass 20 % more air.
+"""
+analysis HealthEstimateWithSeals
+  extends DyadModelOptimizer.CalibrationAnalysis(
+    alg = ODEAlg.Rodas5P(),
+    stop = 604800.0,
+    abstol = 1.0e-3,
+    reltol = 1.0e-3,
+    dtmax = 1800.0,
+    data = DyadData.DyadTimeseries("dyad://GasTurbineEngineComponents/logs/example_seals_recent.csv", independent_var = "timestamp", dependent_vars = ["z_P3", "z_T3", "z_EGT", "z_Pe", "z_Wc"]),
+    depvars_names = ["unit.z_P3", "unit.z_T3", "unit.z_EGT", "unit.z_Pe", "unit.z_Wc"],
+    search_space_names = ["h_cf", "h_ce", "h_tf", "h_te", "h_sl"],
+    search_space_lb = [0.9, 0.9, 0.9, 0.9, 0.8],
+    search_space_ub = [1.06, 1.06, 1.06, 1.06, 1.8],
+    calibration_alg = DyadModelOptimizer.CalibrationAlg.SingleShooting(),
+    optimizer_abstol = 1.0,
+    optimizer_maxiters = 50
+  )
+  "Result of BaselineFit for this unit"
+  parameter b_cf::Real = 1.0
+  parameter b_ce::Real = 1.0
+  parameter b_tf::Real = 1.0
+  parameter b_te::Real = 1.0
+  parameter b_sl::Real = 1.0
+  model = LoggedUnit(log_file = "dyad://GasTurbineEngineComponents/logs/example_seals_recent.csv", b_cf = b_cf, b_ce = b_ce, b_tf = b_tf, b_te = b_te, b_sl = b_sl)
 relations
 end

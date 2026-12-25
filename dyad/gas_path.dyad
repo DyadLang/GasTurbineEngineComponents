@@ -230,35 +230,42 @@ end
 """
 Cooling air taken from the compressor discharge and led past the combustor, isenthalpic.
 The flow follows the ellipse law through a fixed passage:
-W = W_nom * (p_a/p_nom) * sqrt(T_nom/T_a) * sqrt((1 - PR^-2)/(1 - PR_nom^-2)), PR = p_a/p_b
+W = f * W_nom * (p_a/p_nom) * sqrt(T_nom/T_a) * sqrt((1 - PR^-2)/(1 - PR_nom^-2)), PR = p_a/p_b
+The factor f is 1 when the seals of the passage are new. Worn seals open the passage, so f grows.
 """
 component CoolingBleed
   port_a = GasPort() {^port_a}
   port_b = GasPort() {^port_b}
+  "Flow through the passage [kg/s]"
+  W_out = RealOutput() {^W_out}
   parameter W_nom::MassFlowRate = 54.0
   parameter p_nom::Pressure = 1.82385e6
   parameter T_nom::Temperature = 695.538
   "Pressure ratio across the passage at the nominal flow"
   parameter PR_nom::Real = 1.0416667
+  "Flow factor of the passage, 1 with new seals"
+  parameter f::Real = 1.0
   "Regularization of the ellipse-law square root"
   parameter delta::Real = 1.0e-3
   variable W::MassFlowRate
   variable z::Real
 relations
   z = (1 - (port_b.p / port_a.p) ^ 2) / (1 - 1 / PR_nom ^ 2)
-  W = W_nom * (port_a.p / p_nom) * sqrt(T_nom / port_a.T) * z / (z ^ 2 + delta ^ 2) ^ 0.25
+  W = f * W_nom * (port_a.p / p_nom) * sqrt(T_nom / port_a.T) * z / (z ^ 2 + delta ^ 2) ^ 0.25
   port_a.m_flow = W
   port_b.m_flow = -W
   port_a.H_flow = W * GasTurbineEngineComponents.gas_h(port_a.T, 0.0)
   port_b.H_flow = -W * GasTurbineEngineComponents.gas_h(port_a.T, 0.0)
+  W_out = W
 metadata {
   "Dyad": {
     "icons": {"default": "dyad://GasTurbineEngineComponents/CoolingBleed.svg"},
-    "labels": [{"label": "$(instance)", "x": 500, "y": 1060, "rot": 0}]
+    "labels": [{"label": "$(instance)", "x": 620, "y": 1060, "rot": 0, "attrs": {"text-anchor": "start"}}]
   },
   "_links": {
     "port_a": {"Dyad": {"placement": {"icon": {"iconName": "port_a", "x1": -50, "y1": 450, "x2": 50, "y2": 550}}}},
-    "port_b": {"Dyad": {"placement": {"icon": {"iconName": "port_b", "x1": 950, "y1": 450, "x2": 1050, "y2": 550}}}}
+    "port_b": {"Dyad": {"placement": {"icon": {"iconName": "port_b", "x1": 950, "y1": 450, "x2": 1050, "y2": 550}}}},
+    "W_out": {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 450, "y1": 1000, "x2": 550, "y2": 1100, "rot": 90}}}}
   }
 }
 end

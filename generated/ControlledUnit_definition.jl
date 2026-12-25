@@ -5,7 +5,7 @@
 
 
 @doc Markdown.doc"""
-   ControlledUnit(; name, b_cf, b_ce, b_tf, b_te, h_cf, h_ce, h_tf, h_te, tilt_cf, tilt_ce, tilt_tf, tilt_te, __overrides)
+   ControlledUnit(; name, b_cf, b_ce, b_tf, b_te, b_sl, h_cf, h_ce, h_tf, h_te, h_sl, tilt_cf, tilt_ce, tilt_tf, tilt_te, __overrides)
 
 A unit under its own control: load setpoint and weather are inputs, and the UnitController sets fuel and
 vane position as in GasTurbinePlant.
@@ -18,10 +18,12 @@ vane position as in GasTurbinePlant.
 | `b_ce`         |                          | --  |   1.0 |
 | `b_tf`         |                          | --  |   1.0 |
 | `b_te`         |                          | --  |   1.0 |
+| `b_sl`         |                          | --  |   1.0 |
 | `h_cf`         |                          | --  |   1.0 |
 | `h_ce`         |                          | --  |   1.0 |
 | `h_tf`         |                          | --  |   1.0 |
 | `h_te`         |                          | --  |   1.0 |
+| `h_sl`         |                          | --  |   1.0 |
 | `tilt_cf`         |                          | --  |   0.0 |
 | `tilt_ce`         |                          | --  |   0.0 |
 | `tilt_tf`         |                          | --  |   0.0 |
@@ -33,7 +35,7 @@ vane position as in GasTurbinePlant.
  * `p_amb` - This connector represents a real signal as an input to a component ([`RealInput`](@ref))
  * `T_amb` - This connector represents a real signal as an input to a component ([`RealInput`](@ref))
 """
-@component function ControlledUnit(; name = nothing, var"b_cf"=Float64(1.0), var"b_ce"=Float64(1.0), var"b_tf"=Float64(1.0), var"b_te"=Float64(1.0), var"h_cf"=Float64(1.0), var"h_ce"=Float64(1.0), var"h_tf"=Float64(1.0), var"h_te"=Float64(1.0), var"tilt_cf"=Float64(0.0), var"tilt_ce"=Float64(0.0), var"tilt_tf"=Float64(0.0), var"tilt_te"=Float64(0.0), __overrides = Dict{String, Any}())
+@component function ControlledUnit(; name = nothing, var"b_cf"=Float64(1.0), var"b_ce"=Float64(1.0), var"b_tf"=Float64(1.0), var"b_te"=Float64(1.0), var"b_sl"=Float64(1.0), var"h_cf"=Float64(1.0), var"h_ce"=Float64(1.0), var"h_tf"=Float64(1.0), var"h_te"=Float64(1.0), var"h_sl"=Float64(1.0), var"tilt_cf"=Float64(0.0), var"tilt_ce"=Float64(0.0), var"tilt_tf"=Float64(0.0), var"tilt_te"=Float64(0.0), __overrides = Dict{String, Any}())
   isnothing(name) && throw(ArgumentError("""
     The `name` keyword must be provided. Please consider using the `@named` macro,
     like so:
@@ -56,10 +58,12 @@ vane position as in GasTurbinePlant.
   haskey(__overrides, "b_ce") && (b_ce = pop!(__overrides, "b_ce"))
   haskey(__overrides, "b_tf") && (b_tf = pop!(__overrides, "b_tf"))
   haskey(__overrides, "b_te") && (b_te = pop!(__overrides, "b_te"))
+  haskey(__overrides, "b_sl") && (b_sl = pop!(__overrides, "b_sl"))
   haskey(__overrides, "h_cf") && (h_cf = pop!(__overrides, "h_cf"))
   haskey(__overrides, "h_ce") && (h_ce = pop!(__overrides, "h_ce"))
   haskey(__overrides, "h_tf") && (h_tf = pop!(__overrides, "h_tf"))
   haskey(__overrides, "h_te") && (h_te = pop!(__overrides, "h_te"))
+  haskey(__overrides, "h_sl") && (h_sl = pop!(__overrides, "h_sl"))
   haskey(__overrides, "tilt_cf") && (tilt_cf = pop!(__overrides, "tilt_cf"))
   haskey(__overrides, "tilt_ce") && (tilt_ce = pop!(__overrides, "tilt_ce"))
   haskey(__overrides, "tilt_tf") && (tilt_tf = pop!(__overrides, "tilt_tf"))
@@ -90,6 +94,9 @@ vane position as in GasTurbinePlant.
   __local__b_te = b_te
   append!(__params, @parameters (b_te::Real))
   __dyad_seed_parameter!(__initial_conditions, __bindings, b_te, __local__b_te)
+  __local__b_sl = b_sl
+  append!(__params, @parameters (b_sl::Real))
+  __dyad_seed_parameter!(__initial_conditions, __bindings, b_sl, __local__b_sl)
   __local__h_cf = h_cf
   append!(__params, @parameters (h_cf::Real))
   __dyad_seed_parameter!(__initial_conditions, __bindings, h_cf, __local__h_cf)
@@ -102,6 +109,9 @@ vane position as in GasTurbinePlant.
   __local__h_te = h_te
   append!(__params, @parameters (h_te::Real))
   __dyad_seed_parameter!(__initial_conditions, __bindings, h_te, __local__h_te)
+  __local__h_sl = h_sl
+  append!(__params, @parameters (h_sl::Real))
+  __dyad_seed_parameter!(__initial_conditions, __bindings, h_sl, __local__h_sl)
   __local__tilt_cf = tilt_cf
   append!(__params, @parameters (tilt_cf::Real))
   __dyad_seed_parameter!(__initial_conditions, __bindings, tilt_cf, __local__tilt_cf)
@@ -141,7 +151,7 @@ vane position as in GasTurbinePlant.
   push!(__systems, @named vanes = BlockComponents.Continuous.FirstOrder(; T=Float64(2.0), __overrides = __sub_vanes_overrides))
   # Subcomponent unit of type GasTurbineEngineComponents.GasTurbineUnit
   __sub_unit_overrides = __pop_subcomponent_overrides!(__overrides, "unit")
-  push!(__systems, @named unit = GasTurbineEngineComponents.GasTurbineUnit(; b_cf=b_cf, b_ce=b_ce, b_tf=b_tf, b_te=b_te, h_cf=h_cf, h_ce=h_ce, h_tf=h_tf, h_te=h_te, tilt_cf=tilt_cf, tilt_ce=tilt_ce, tilt_tf=tilt_tf, tilt_te=tilt_te, __overrides = __sub_unit_overrides))
+  push!(__systems, @named unit = GasTurbineEngineComponents.GasTurbineUnit(; b_cf=b_cf, b_ce=b_ce, b_tf=b_tf, b_te=b_te, b_sl=b_sl, h_cf=h_cf, h_ce=h_ce, h_tf=h_tf, h_te=h_te, h_sl=h_sl, tilt_cf=tilt_cf, tilt_ce=tilt_ce, tilt_tf=tilt_tf, tilt_te=tilt_te, __overrides = __sub_unit_overrides))
 
   ### Check there are no unmatched overrides
   isempty(__overrides) || throw(ArgumentError("overrides: [$(join(keys(__overrides), ", "))] don't match names found in model. These names may exist in the model but could have been conditionally excluded. Override keys are dotted paths as written in Dyad source (e.g. inner.rate)."))

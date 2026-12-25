@@ -6,7 +6,9 @@ ahead of the turbine, half cools the rotor and mixes in at the turbine exit.
 The stack loss includes the back pressure of an optional heat-recovery steam generator.
 Inputs: fuel mass flow, inlet guide vane closure, ambient pressure and temperature, and four gas-path
 health factors (1.0 = new and clean).
-Outputs: shaft speed, compressor discharge pressure/temperature, exhaust gas temperature, electrical power.
+The parameter f_seal scales the rotor cooling flow: worn seals let more air past the turbine.
+Outputs: shaft speed, compressor discharge pressure/temperature, exhaust gas temperature, electrical power,
+rotor cooling air flow.
 """
 component GasTurbineCore
   "Steady operating points: no storage in the gas volumes, shaft held at grid speed"
@@ -180,8 +182,19 @@ component GasTurbineCore
       }
     }
   }
+  "Rotor cooling air flow [kg/s]"
+  y_Wc = RealOutput() {
+    "Dyad": {
+      "placement": {
+        "icon": {"iconName": "output", "x1": 1000, "y1": 900, "x2": 1100, "y2": 1000},
+        "diagram": {"x1": 2150, "x2": 2250, "y1": 820, "y2": 920}
+      }
+    }
+  }
   parameter J::MomentOfInertia = 35000.0
   parameter w_grid::AngularVelocity = 314.159
+  "Rotor cooling flow relative to new seals"
+  parameter f_seal::Real = 1.0
   inlet = Ambient() {
     "Dyad": {"placement": {"diagram": {"x1": 100, "x2": 200, "y1": 400, "y2": 500}}}
   }
@@ -200,7 +213,7 @@ component GasTurbineCore
   nozzle_bleed = CoolingBleed(W_nom = 54.0, PR_nom = 1.0416667) {
     "Dyad": {"placement": {"diagram": {"x1": 800, "x2": 900, "y1": 550, "y2": 650}}}
   }
-  rotor_bleed = CoolingBleed(W_nom = 54.0, PR_nom = 4.2572) {
+  rotor_bleed = CoolingBleed(W_nom = 54.0, PR_nom = 4.2572, f = f_seal) {
     "Dyad": {"placement": {"diagram": {"x1": 800, "x2": 900, "y1": 700, "y2": 800}}}
   }
   turb = Turbine() {
@@ -317,6 +330,7 @@ relations
   connect(cdp_sensor.p, y_P3) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 850, "y": 200}], "E": 2}], "path": {}}}
   connect(cdp_sensor.T, y_T3) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
   connect(egt_sensor.T, y_EGT) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 1650, "y": 50}], "E": 2}], "path": {}}}
+  connect(rotor_bleed.W_out, y_Wc) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 850, "y": 870}], "E": 2}], "path": {}}}
   connect(gen.P_out, y_Pe) {
     "Dyad": {"edges": [{"S": 1, "M": [{"x": 1550, "y": 600}], "E": 2}], "path": {}}
   }
@@ -336,8 +350,8 @@ metadata {
 end
 
 """
-Estimator process model: GasTurbineCore with fuel flow, vane closure, ambient conditions and the
-four health factors as tunable parameters (held constant over each filter step).
+Estimator process model: GasTurbineCore with fuel flow, vane closure, ambient conditions, the four health
+factors and the rotor cooling flow factor as tunable parameters (held constant over each filter step).
 """
 component EstimatorModel
   parameter Wf_in::MassFlowRate = 13.24952
@@ -348,7 +362,9 @@ component EstimatorModel
   parameter hce::Real = 1.0
   parameter htf::Real = 1.0
   parameter hte::Real = 1.0
-  core = GasTurbineCore() {
+  "Rotor cooling flow relative to new seals"
+  parameter hsl::Real = 1.0
+  core = GasTurbineCore(f_seal = hsl) {
     "Dyad": {"placement": {"diagram": {"x1": 650, "x2": 950, "y1": 700, "y2": 1000}}}
   }
   fuel = BlockComponents.Sources.Constant(k = Wf_in) {
