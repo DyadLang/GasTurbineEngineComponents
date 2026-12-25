@@ -1,6 +1,7 @@
 [deps]
 CSV = "336ed68f-0bac-5ca0-87d4-7b16caf5d00b"
 DataFrames = "a93c6f00-e57d-5684-b7b6-d8193f3e46c0"
+Distributed = "8ba89e20-285c-5b6f-9357-94700520ee1b"
 DyadInterface = "99806f68-afab-45ca-9d8c-ceff6bc61f54"
 GasTurbineEngineComponents = "3b03b59a-f9f0-45a4-a5bd-c771747e9e45"
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
