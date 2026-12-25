@@ -9,6 +9,8 @@ health factors (1.0 = new and clean).
 Outputs: shaft speed, compressor discharge pressure/temperature, exhaust gas temperature, electrical power.
 """
 component GasTurbineCore
+  "Steady operating points: no storage in the gas volumes, shaft held at grid speed"
+  structural parameter steady::Boolean = false
   "Fuel mass flow [kg/s]"
   Wf = RealInput() {
     "Dyad": {
@@ -186,13 +188,13 @@ component GasTurbineCore
   comp = Compressor() {
     "Dyad": {"placement": {"diagram": {"x1": 300, "x2": 500, "y1": 350, "y2": 550}}}
   }
-  cdp = Plenum(V = 37.0, p0 = 1.82385e6, T0 = 695.538) {
+  cdp = Plenum(steady = steady, V = 37.0, p0 = 1.82385e6, T0 = 695.538) {
     "Dyad": {"placement": {"diagram": {"x1": 600, "x2": 700, "y1": 400, "y2": 500}}}
   }
   liner = PressureLoss(W_nom = 492.0, dp_nom = 72954.0, p_nom = 1.82385e6, T_nom = 695.538) {
     "Dyad": {"placement": {"diagram": {"x1": 800, "x2": 900, "y1": 400, "y2": 500}}}
   }
-  comb = Combustor() {
+  comb = Combustor(steady = steady) {
     "Dyad": {"placement": {"diagram": {"x1": 1000, "x2": 1100, "y1": 400, "y2": 500}}}
   }
   nozzle_bleed = CoolingBleed(W_nom = 54.0, PR_nom = 1.0416667) {
@@ -204,7 +206,7 @@ component GasTurbineCore
   turb = Turbine() {
     "Dyad": {"placement": {"diagram": {"x1": 1200, "x2": 1400, "y1": 350, "y2": 550}}}
   }
-  exhaust = Plenum(V = 140.0, far = 0.0220825, p0 = 104825.0, T0 = 887.384) {
+  exhaust = Plenum(steady = steady, V = 140.0, far = 0.0220825, p0 = 104825.0, T0 = 887.384) {
     "Dyad": {"placement": {"diagram": {"x1": 1500, "x2": 1600, "y1": 400, "y2": 500}}}
   }
   stack = PressureLoss(W_nom = 613.24952, dp_nom = 3500.0, p_nom = 104825.0, T_nom = 887.384, far = 0.0220825) {
@@ -216,7 +218,7 @@ component GasTurbineCore
   rotor = RotationalComponents.Components.Inertia(J = J) {
     "Dyad": {"placement": {"diagram": {"x1": 800, "x2": 900, "y1": 900, "y2": 1000}}}
   }
-  gen = SyncGenerator(w_s = w_grid) {
+  gen = SyncGenerator(steady = steady, w_s = w_grid) {
     "Dyad": {"placement": {"diagram": {"x1": 1500, "x2": 1600, "y1": 900, "y2": 1000}}}
   }
   speed = RotationalComponents.Sensors.VelocitySensor() {
@@ -319,7 +321,15 @@ relations
     "Dyad": {"edges": [{"S": 1, "M": [{"x": 1550, "y": 600}], "E": 2}], "path": {}}
   }
   initial rotor.phi = 0.0
-  initial rotor.w = w_grid
+  if steady
+    guess cdp_sensor.p = cdp.p0
+    guess cdp_sensor.T = cdp.T0
+    guess egt_sensor.p = exhaust.p0
+    guess egt_sensor.T = exhaust.T0
+    guess stack.T_up = exhaust.T0
+  else
+    initial rotor.w = w_grid
+  end
 metadata {
   "Dyad": {"icons": {"default": "dyad://GasTurbineEngineComponents/GasTurbineCore.svg"}}
 }

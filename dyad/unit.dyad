@@ -1,0 +1,311 @@
+"""
+One unit of the fleet: the GasTurbineCore together with everything that makes this unit different from
+the reference engine, and its sensors.
+
+Each of the four gas-path factors is the product of two parts:
+- b_* is the baseline of the unit, which covers build tolerance and map error. BaselineFit finds it once,
+  from an early window when the unit is known to be clean.
+- h_* is the health, 1.0 when clean. HealthEstimate finds it later, with the baseline held.
+The tilt_* parameters change the shape of the maps. The synthetic fleet uses them so that its data does
+not come from exactly the model that is fitted; an estimator leaves them at zero.
+
+The z_* outputs are the sensor readings divided by the noise of the sensor. An unscaled fit would follow
+power alone, because watts are the largest numbers.
+"""
+component GasTurbineUnit
+  "Steady operating points, see GasTurbineCore"
+  structural parameter steady::Boolean = false
+  "Fuel flow [kg/s]"
+  Wf = RealInput() {"Dyad": {"placement": {"icon": {"iconName": "input", "x1": -100, "y1": 90, "x2": 0, "y2": 190}, "diagram": {"x1": 0, "y1": 450, "x2": 100, "y2": 550}}}}
+  "Inlet guide vane closure [deg]"
+  igv = RealInput() {"Dyad": {"placement": {"icon": {"iconName": "input", "x1": -100, "y1": 330, "x2": 0, "y2": 430}, "diagram": {"x1": 0, "y1": 550, "x2": 100, "y2": 650}}}}
+  "Ambient pressure [Pa]"
+  p_amb = RealInput() {"Dyad": {"placement": {"icon": {"iconName": "input", "x1": -100, "y1": 570, "x2": 0, "y2": 670}, "diagram": {"x1": 0, "y1": 650, "x2": 100, "y2": 750}}}}
+  "Ambient temperature [K]"
+  T_amb = RealInput() {"Dyad": {"placement": {"icon": {"iconName": "input", "x1": -100, "y1": 810, "x2": 0, "y2": 910}, "diagram": {"x1": 0, "y1": 750, "x2": 100, "y2": 850}}}}
+  "Compressor discharge pressure [Pa]"
+  y_P3 = RealOutput() {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 50, "x2": 1100, "y2": 150}, "diagram": {"x1": 1000, "y1": 250, "x2": 1100, "y2": 350}}}}
+  "Compressor discharge temperature [K]"
+  y_T3 = RealOutput() {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 160, "x2": 1100, "y2": 260}, "diagram": {"x1": 1000, "y1": 350, "x2": 1100, "y2": 450}}}}
+  "Exhaust gas temperature [K]"
+  y_EGT = RealOutput() {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 270, "x2": 1100, "y2": 370}, "diagram": {"x1": 1000, "y1": 450, "x2": 1100, "y2": 550}}}}
+  "Electrical power [W]"
+  y_Pe = RealOutput() {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 380, "x2": 1100, "y2": 480}, "diagram": {"x1": 1000, "y1": 550, "x2": 1100, "y2": 650}}}}
+  "Compressor discharge pressure divided by its noise"
+  z_P3 = RealOutput() {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 510, "x2": 1100, "y2": 610}, "diagram": {"x1": 1000, "y1": 650, "x2": 1100, "y2": 750}}}}
+  "Compressor discharge temperature divided by its noise"
+  z_T3 = RealOutput() {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 620, "x2": 1100, "y2": 720}, "diagram": {"x1": 1000, "y1": 750, "x2": 1100, "y2": 850}}}}
+  "Exhaust gas temperature divided by its noise"
+  z_EGT = RealOutput() {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 730, "x2": 1100, "y2": 830}, "diagram": {"x1": 1000, "y1": 850, "x2": 1100, "y2": 950}}}}
+  "Electrical power divided by its noise"
+  z_Pe = RealOutput() {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 840, "x2": 1100, "y2": 940}, "diagram": {"x1": 1000, "y1": 950, "x2": 1100, "y2": 1050}}}}
+  "Baseline: compressor flow capacity, compressor efficiency, turbine flow capacity, turbine efficiency"
+  parameter b_cf::Real = 1.0
+  parameter b_ce::Real = 1.0
+  parameter b_tf::Real = 1.0
+  parameter b_te::Real = 1.0
+  "Health, in the same order"
+  parameter h_cf::Real = 1.0
+  parameter h_ce::Real = 1.0
+  parameter h_tf::Real = 1.0
+  parameter h_te::Real = 1.0
+  "Map shape error, in the same order: relative change per unit of corrected speed (flow) or pressure coordinate (efficiency)"
+  parameter tilt_cf::Real = 0.0
+  parameter tilt_ce::Real = 0.0
+  parameter tilt_tf::Real = 0.0
+  parameter tilt_te::Real = 0.0
+  "Sensor noise: 0.25 % of the design reading for P3, T3 and EGT, 0.5 % for power"
+  parameter s_P3::Pressure = 4559.6
+  parameter s_T3::Temperature = 1.7388
+  parameter s_EGT::Temperature = 2.2185
+  parameter s_Pe::Power = 1.25e6
+  core = GasTurbineCore(steady = steady, comp(tilt_flow = tilt_cf, tilt_eff = tilt_ce), turb(tilt_flow = tilt_tf, tilt_eff = tilt_te)) {"Dyad": {"placement": {"diagram": {"x1": 350, "y1": 450, "x2": 750, "y2": 850}}}}
+relations
+  core.hc_flow = b_cf * h_cf
+  core.hc_eff = b_ce * h_ce
+  core.ht_flow = b_tf * h_tf
+  core.ht_eff = b_te * h_te
+  z_P3 = y_P3 / s_P3
+  z_T3 = y_T3 / s_T3
+  z_EGT = y_EGT / s_EGT
+  z_Pe = y_Pe / s_Pe
+  connect(Wf, core.Wf) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(igv, core.igv) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(p_amb, core.p_amb) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(T_amb, core.T_amb) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(core.y_P3, y_P3) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(core.y_T3, y_T3) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(core.y_EGT, y_EGT) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(core.y_Pe, y_Pe) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+metadata {
+  "Dyad": {
+    "icons": {"default": "dyad://GasTurbineEngineComponents/GasTurbineUnit.svg"},
+    "labels": [{"label": "$(instance)", "x": 500, "y": 1060, "rot": 0}]
+  }
+}
+end
+
+"""
+A unit driven by its own log: fuel flow, vane position and weather are read from the hourly records and the
+model answers with the other four sensors. This is the model that the calibration analyses fit. The unit
+settles within a minute, so hourly readings are steady operating points and the model is solved without
+storage terms (steady = true).
+"""
+component LoggedUnit
+  "Hourly log of the unit: a CSV file with the columns timestamp, p_amb, T_amb, IGV, Wf and the sensors"
+  structural parameter log_file::String = "dyad://GasTurbineEngineComponents/logs/example_recent.csv"
+  "Baseline: compressor flow capacity and efficiency, turbine flow capacity and efficiency"
+  parameter b_cf::Real = 1.0
+  parameter b_ce::Real = 1.0
+  parameter b_tf::Real = 1.0
+  parameter b_te::Real = 1.0
+  "Health: compressor flow capacity and efficiency, turbine flow capacity and efficiency"
+  parameter h_cf::Real = 1.0
+  parameter h_ce::Real = 1.0
+  parameter h_tf::Real = 1.0
+  parameter h_te::Real = 1.0
+  unit = GasTurbineUnit(steady = true, b_cf = b_cf, b_ce = b_ce, b_tf = b_tf, b_te = b_te, h_cf = h_cf, h_ce = h_ce, h_tf = h_tf, h_te = h_te) {"Dyad": {"placement": {"diagram": {"x1": 600, "y1": 300, "x2": 900, "y2": 600}}}}
+  fuel = BlockComponents.Tables.Interpolation(dataset = DyadData.DyadTimeseries(log_file, independent_var = "timestamp", dependent_vars = ["Wf"]), interpolation_type = BlockComponents.InterpolationType.AkimaInterpolation(), extrapolation_type = BlockComponents.ExtrapolationType.Constant()) {"Dyad": {"placement": {"diagram": {"x1": 200, "y1": 100, "x2": 300, "y2": 200}}}}
+  vanes = BlockComponents.Tables.Interpolation(dataset = DyadData.DyadTimeseries(log_file, independent_var = "timestamp", dependent_vars = ["IGV"]), interpolation_type = BlockComponents.InterpolationType.AkimaInterpolation(), extrapolation_type = BlockComponents.ExtrapolationType.Constant()) {"Dyad": {"placement": {"diagram": {"x1": 200, "y1": 300, "x2": 300, "y2": 400}}}}
+  pressure = BlockComponents.Tables.Interpolation(dataset = DyadData.DyadTimeseries(log_file, independent_var = "timestamp", dependent_vars = ["p_amb"]), interpolation_type = BlockComponents.InterpolationType.AkimaInterpolation(), extrapolation_type = BlockComponents.ExtrapolationType.Constant()) {"Dyad": {"placement": {"diagram": {"x1": 200, "y1": 500, "x2": 300, "y2": 600}}}}
+  temperature = BlockComponents.Tables.Interpolation(dataset = DyadData.DyadTimeseries(log_file, independent_var = "timestamp", dependent_vars = ["T_amb"]), interpolation_type = BlockComponents.InterpolationType.AkimaInterpolation(), extrapolation_type = BlockComponents.ExtrapolationType.Constant()) {"Dyad": {"placement": {"diagram": {"x1": 200, "y1": 700, "x2": 300, "y2": 800}}}}
+relations
+  fuel.u = time
+  vanes.u = time
+  pressure.u = time
+  temperature.u = time
+  connect(fuel.y, unit.Wf) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 380, "y": 150}, {"x": 380, "y": 342}], "E": 2}], "path": {}}}
+  connect(vanes.y, unit.igv) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 440, "y": 350}, {"x": 440, "y": 414}], "E": 2}], "path": {}}}
+  connect(pressure.y, unit.p_amb) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 440, "y": 550}, {"x": 440, "y": 486}], "E": 2}], "path": {}}}
+  connect(temperature.y, unit.T_amb) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 500, "y": 750}, {"x": 500, "y": 558}], "E": 2}], "path": {}}}
+metadata {
+  "Dyad": {
+    "icons": {"default": "dyad://GasTurbineEngineComponents/LoggedUnit.svg"}
+  }
+}
+end
+
+"""
+A unit under its own control: load setpoint and weather are inputs, and the UnitController sets fuel and
+vane position as in GasTurbinePlant.
+"""
+component ControlledUnit
+  "Load setpoint [W]"
+  P_set = RealInput() {"Dyad": {"placement": {"icon": {"iconName": "input", "x1": -100, "y1": 150, "x2": 0, "y2": 250}, "diagram": {"x1": 0, "y1": 250, "x2": 100, "y2": 350}}}}
+  "Ambient pressure [Pa]"
+  p_amb = RealInput() {"Dyad": {"placement": {"icon": {"iconName": "input", "x1": -100, "y1": 450, "x2": 0, "y2": 550}, "diagram": {"x1": 0, "y1": 600, "x2": 100, "y2": 700}}}}
+  "Ambient temperature [K]"
+  T_amb = RealInput() {"Dyad": {"placement": {"icon": {"iconName": "input", "x1": -100, "y1": 750, "x2": 0, "y2": 850}, "diagram": {"x1": 0, "y1": 700, "x2": 100, "y2": 800}}}}
+  "Baseline, health and map shape error of the unit, see GasTurbineUnit"
+  parameter b_cf::Real = 1.0
+  parameter b_ce::Real = 1.0
+  parameter b_tf::Real = 1.0
+  parameter b_te::Real = 1.0
+  parameter h_cf::Real = 1.0
+  parameter h_ce::Real = 1.0
+  parameter h_tf::Real = 1.0
+  parameter h_te::Real = 1.0
+  parameter tilt_cf::Real = 0.0
+  parameter tilt_ce::Real = 0.0
+  parameter tilt_tf::Real = 0.0
+  parameter tilt_te::Real = 0.0
+  ctrl = UnitController() {"Dyad": {"placement": {"diagram": {"x1": 250, "y1": 250, "x2": 450, "y2": 450}}}}
+  valve = BlockComponents.Continuous.FirstOrder(T = 0.2) {"Dyad": {"placement": {"diagram": {"x1": 550, "y1": 250, "x2": 650, "y2": 350}}}}
+  vanes = BlockComponents.Continuous.FirstOrder(T = 2.0) {"Dyad": {"placement": {"diagram": {"x1": 550, "y1": 400, "x2": 650, "y2": 500}}}}
+  unit = GasTurbineUnit(b_cf = b_cf, b_ce = b_ce, b_tf = b_tf, b_te = b_te, h_cf = h_cf, h_ce = h_ce, h_tf = h_tf, h_te = h_te, tilt_cf = tilt_cf, tilt_ce = tilt_ce, tilt_tf = tilt_tf, tilt_te = tilt_te) {"Dyad": {"placement": {"diagram": {"x1": 850, "y1": 300, "x2": 1150, "y2": 600}}}}
+relations
+  initial valve.x = ctrl.y
+  initial vanes.x = ctrl.igv
+  connect(P_set, ctrl.P_set) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 150, "y": 300}, {"x": 150, "y": 274}], "E": 2}], "path": {}}}
+  connect(unit.y_Pe, ctrl.P_meas) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 1220, "y": 429}, {"x": 1220, "y": 130}, {"x": 200, "y": 130}, {"x": 200, "y": 312}], "E": 2}], "path": {}}}
+  connect(unit.y_EGT, ctrl.EGT) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 1240, "y": 396}, {"x": 1240, "y": 110}, {"x": 180, "y": 110}, {"x": 180, "y": 350}], "E": 2}], "path": {}}}
+  connect(unit.y_P3, ctrl.P3) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 1200, "y": 330}, {"x": 1200, "y": 150}, {"x": 220, "y": 150}, {"x": 220, "y": 388}], "E": 2}], "path": {}}}
+  connect(p_amb, ctrl.p_amb, unit.p_amb) {"Dyad": {"edges": [{"S": 1, "M": [], "E": -1}, {"S": 2, "M": [{"x": 200, "y": 426}, {"x": 200, "y": 650}], "E": -1}, {"S": 3, "M": [{"x": 750, "y": 486}, {"x": 750, "y": 650}], "E": -1}], "path": {}}}
+  connect(T_amb, unit.T_amb) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 800, "y": 750}, {"x": 800, "y": 558}], "E": 2}], "path": {}}}
+  connect(ctrl.y, valve.u) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 500, "y": 310}, {"x": 500, "y": 300}], "E": 2}], "path": {}}}
+  connect(ctrl.igv, vanes.u) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 500, "y": 390}, {"x": 500, "y": 450}], "E": 2}], "path": {}}}
+  connect(valve.y, unit.Wf) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 750, "y": 300}, {"x": 750, "y": 342}], "E": 2}], "path": {}}}
+  connect(vanes.y, unit.igv) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 750, "y": 450}, {"x": 750, "y": 414}], "E": 2}], "path": {}}}
+metadata {
+  "Dyad": {
+    "icons": {"default": "dyad://GasTurbineEngineComponents/ControlledUnit.svg"},
+    "labels": [{"label": "$(instance)", "x": 500, "y": 1060, "rot": 0}]
+  }
+}
+end
+
+"""
+A unit that follows an hourly schedule of load and weather for one week. The fleet data comes from this model.
+"""
+component ScheduledUnit
+  "Hourly schedule: a CSV file with the columns timestamp, p_amb, T_amb and P_set"
+  structural parameter schedule_file::String = "dyad://GasTurbineEngineComponents/logs/example_recent.csv"
+  "Baseline, health and map shape error of the unit, see GasTurbineUnit"
+  parameter b_cf::Real = 1.0
+  parameter b_ce::Real = 1.0
+  parameter b_tf::Real = 1.0
+  parameter b_te::Real = 1.0
+  parameter h_cf::Real = 1.0
+  parameter h_ce::Real = 1.0
+  parameter h_tf::Real = 1.0
+  parameter h_te::Real = 1.0
+  parameter tilt_cf::Real = 0.0
+  parameter tilt_ce::Real = 0.0
+  parameter tilt_tf::Real = 0.0
+  parameter tilt_te::Real = 0.0
+  plant = ControlledUnit(b_cf = b_cf, b_ce = b_ce, b_tf = b_tf, b_te = b_te, h_cf = h_cf, h_ce = h_ce, h_tf = h_tf, h_te = h_te, tilt_cf = tilt_cf, tilt_ce = tilt_ce, tilt_tf = tilt_tf, tilt_te = tilt_te) {"Dyad": {"placement": {"diagram": {"x1": 600, "y1": 250, "x2": 900, "y2": 550}}}}
+  load = BlockComponents.Tables.Interpolation(dataset = DyadData.DyadTimeseries(schedule_file, independent_var = "timestamp", dependent_vars = ["P_set"]), interpolation_type = BlockComponents.InterpolationType.LinearInterpolation(), extrapolation_type = BlockComponents.ExtrapolationType.Constant()) {"Dyad": {"placement": {"diagram": {"x1": 200, "y1": 200, "x2": 300, "y2": 300}}}}
+  pressure = BlockComponents.Tables.Interpolation(dataset = DyadData.DyadTimeseries(schedule_file, independent_var = "timestamp", dependent_vars = ["p_amb"]), interpolation_type = BlockComponents.InterpolationType.LinearInterpolation(), extrapolation_type = BlockComponents.ExtrapolationType.Constant()) {"Dyad": {"placement": {"diagram": {"x1": 200, "y1": 350, "x2": 300, "y2": 450}}}}
+  temperature = BlockComponents.Tables.Interpolation(dataset = DyadData.DyadTimeseries(schedule_file, independent_var = "timestamp", dependent_vars = ["T_amb"]), interpolation_type = BlockComponents.InterpolationType.LinearInterpolation(), extrapolation_type = BlockComponents.ExtrapolationType.Constant()) {"Dyad": {"placement": {"diagram": {"x1": 200, "y1": 500, "x2": 300, "y2": 600}}}}
+relations
+  load.u = time
+  pressure.u = time
+  temperature.u = time
+  connect(load.y, plant.P_set) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 450, "y": 250}, {"x": 450, "y": 310}], "E": 2}], "path": {}}}
+  connect(pressure.y, plant.p_amb) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(temperature.y, plant.T_amb) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 450, "y": 550}, {"x": 450, "y": 490}], "E": 2}], "path": {}}}
+metadata {
+  "Dyad": {
+    "icons": {"default": "dyad://GasTurbineEngineComponents/ScheduledUnit.svg"}
+  }
+}
+end
+
+"""
+A unit at base load on an ISO day (15 degC, 1 atm). The setpoint is out of reach, so the exhaust temperature
+limit decides the output. Comparing a run with the estimated health and one with health 1 gives the
+projected loss of power and heat rate, free of weather and load.
+"""
+component BaseLoadUnit
+  "Baseline and health of the unit, see GasTurbineUnit"
+  parameter b_cf::Real = 1.0
+  parameter b_ce::Real = 1.0
+  parameter b_tf::Real = 1.0
+  parameter b_te::Real = 1.0
+  parameter h_cf::Real = 1.0
+  parameter h_ce::Real = 1.0
+  parameter h_tf::Real = 1.0
+  parameter h_te::Real = 1.0
+  plant = ControlledUnit(b_cf = b_cf, b_ce = b_ce, b_tf = b_tf, b_te = b_te, h_cf = h_cf, h_ce = h_ce, h_tf = h_tf, h_te = h_te) {"Dyad": {"placement": {"diagram": {"x1": 600, "y1": 250, "x2": 900, "y2": 550}}}}
+  demand = BlockComponents.Sources.Constant(k = 400.0e6) {"Dyad": {"placement": {"diagram": {"x1": 200, "y1": 200, "x2": 300, "y2": 300}}}}
+  weather = Weather() {"Dyad": {"placement": {"diagram": {"x1": 200, "y1": 400, "x2": 300, "y2": 500}}}}
+relations
+  connect(demand.y, plant.P_set) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 450, "y": 250}, {"x": 450, "y": 310}], "E": 2}], "path": {}}}
+  connect(weather.p, plant.p_amb) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 400, "y": 425}, {"x": 400, "y": 400}], "E": 2}], "path": {}}}
+  connect(weather.T, plant.T_amb) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 450, "y": 475}, {"x": 450, "y": 490}], "E": 2}], "path": {}}}
+metadata {
+  "Dyad": {
+    "icons": {"default": "dyad://GasTurbineEngineComponents/BaseLoadUnit.svg"}
+  }
+}
+end
+
+"One week of a unit on its schedule: the source of the synthetic logs, one record per hour."
+analysis UnitWeek
+  extends TransientAnalysis(alg = ODEAlg.AutoImplicit(), stop = 604800.0, saveat = 3600.0, abstol = 1.0e-7, reltol = 1.0e-7)
+  model = ScheduledUnit()
+relations
+end
+
+"Settled base load on an ISO day. The change against the same unit with health 1 is the projected loss."
+analysis BaseLoadCapability
+  extends TransientAnalysis(alg = ODEAlg.AutoImplicit(), stop = 600.0, abstol = 1.0e-8, reltol = 1.0e-8)
+  model = BaseLoadUnit()
+relations
+end
+
+"""
+Baseline of one unit: the four b_* factors that make the model match a week when the unit was known to be clean.
+
+The step limit sets the accuracy of the simulation, not the error tolerance: half-hour steps keep the model
+within 0.02 standard deviations (rms) of the sensors, and equal steps make the loss a smooth function of the factors.
+The optimizer tolerance matches what smoothness is left. A tighter one moves the factors by about 0.1
+percentage points, takes several times longer, and often ends with the return code Infeasible.
+"""
+analysis BaselineFit
+  extends DyadModelOptimizer.CalibrationAnalysis(
+    alg = ODEAlg.Rodas5P(),
+    stop = 604800.0,
+    abstol = 1.0e-3,
+    reltol = 1.0e-3,
+    dtmax = 1800.0,
+    data = DyadData.DyadTimeseries("dyad://GasTurbineEngineComponents/logs/example_clean.csv", independent_var = "timestamp", dependent_vars = ["z_P3", "z_T3", "z_EGT", "z_Pe"]),
+    depvars_names = ["unit.z_P3", "unit.z_T3", "unit.z_EGT", "unit.z_Pe"],
+    search_space_names = ["b_cf", "b_ce", "b_tf", "b_te"],
+    search_space_lb = [0.94, 0.94, 0.94, 0.94],
+    search_space_ub = [1.06, 1.06, 1.06, 1.06],
+    calibration_alg = DyadModelOptimizer.CalibrationAlg.SingleShooting(),
+    optimizer_abstol = 1.0,
+    optimizer_maxiters = 50
+  )
+  model = LoggedUnit(log_file = "dyad://GasTurbineEngineComponents/logs/example_clean.csv")
+relations
+end
+
+"""
+Health of one unit now: the four h_* factors that make the model, with the baseline of the unit held, match a recent week.
+"""
+analysis HealthEstimate
+  extends DyadModelOptimizer.CalibrationAnalysis(
+    alg = ODEAlg.Rodas5P(),
+    stop = 604800.0,
+    abstol = 1.0e-3,
+    reltol = 1.0e-3,
+    dtmax = 1800.0,
+    data = DyadData.DyadTimeseries("dyad://GasTurbineEngineComponents/logs/example_recent.csv", independent_var = "timestamp", dependent_vars = ["z_P3", "z_T3", "z_EGT", "z_Pe"]),
+    depvars_names = ["unit.z_P3", "unit.z_T3", "unit.z_EGT", "unit.z_Pe"],
+    search_space_names = ["h_cf", "h_ce", "h_tf", "h_te"],
+    search_space_lb = [0.9, 0.9, 0.9, 0.9],
+    search_space_ub = [1.06, 1.06, 1.06, 1.06],
+    calibration_alg = DyadModelOptimizer.CalibrationAlg.SingleShooting(),
+    optimizer_abstol = 1.0,
+    optimizer_maxiters = 50
+  )
+  "Result of BaselineFit for this unit"
+  parameter b_cf::Real = 1.0
+  parameter b_ce::Real = 1.0
+  parameter b_tf::Real = 1.0
+  parameter b_te::Real = 1.0
+  model = LoggedUnit(log_file = "dyad://GasTurbineEngineComponents/logs/example_recent.csv", b_cf = b_cf, b_ce = b_ce, b_tf = b_tf, b_te = b_te)
+relations
+end

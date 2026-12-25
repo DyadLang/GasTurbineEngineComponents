@@ -5,7 +5,7 @@
 
 
 @doc Markdown.doc"""
-   Compressor(; name, flow_file, eff_file, flow_table, eff_table, W_des, PR_des, eta_des, N_des, T_ref, p_ref, k_igv, k_eta, __overrides)
+   Compressor(; name, flow_file, eff_file, flow_table, eff_table, W_des, PR_des, eta_des, N_des, T_ref, p_ref, k_igv, k_eta, tilt_flow, tilt_eff, __overrides)
 
 Axial compressor with a public map scaled to the design point, and variable inlet guide vanes.
 Corrected flow and efficiency relative to design are looked up at corrected speed Nc and x = (PR_m - 1)/((PR_des - 1)*Nc^3):
@@ -31,6 +31,8 @@ Health inputs fc (flow capacity) and fe (efficiency) are 1.0 when healthy.
 | `p_ref`         |                          | Pa  |   101325.0 |
 | `k_igv`         | Flow reduction per degree of vane closure                         | --  |   0.01 |
 | `k_eta`         | Efficiency reduction per degree squared of vane closure                         | --  |   1.0e-4 |
+| `tilt_flow`         | Map shape change: relative flow per unit of Nc and relative efficiency per unit of x, both zero at design                         | --  |   0.0 |
+| `tilt_eff`         |                          | --  |   0.0 |
 
 ## Connectors
 
@@ -63,7 +65,7 @@ are set by flow elements. Flow variables are positive when entering the componen
 | `T_out`         |                          | K  |
 | `P_shaft`         |                          | W  |
 """
-@component function Compressor(; name = nothing, var"flow_file"="dyad://GasTurbineEngineComponents/maps/compressor_flow.csv", var"eff_file"="dyad://GasTurbineEngineComponents/maps/compressor_efficiency.csv", var"W_des"=Float64(600.0), var"PR_des"=Float64(18.0), var"eta_des"=0.88, var"N_des"=314.159, var"T_ref"=288.15, var"p_ref"=Float64(101325.0), var"k_igv"=0.01, var"k_eta"=0.0001, var"flow_table"=nothing, var"eff_table"=nothing, __overrides = Dict{String, Any}())
+@component function Compressor(; name = nothing, var"flow_file"="dyad://GasTurbineEngineComponents/maps/compressor_flow.csv", var"eff_file"="dyad://GasTurbineEngineComponents/maps/compressor_efficiency.csv", var"W_des"=Float64(600.0), var"PR_des"=Float64(18.0), var"eta_des"=0.88, var"N_des"=314.159, var"T_ref"=288.15, var"p_ref"=Float64(101325.0), var"k_igv"=0.01, var"k_eta"=0.0001, var"tilt_flow"=Float64(0.0), var"tilt_eff"=Float64(0.0), var"flow_table"=nothing, var"eff_table"=nothing, __overrides = Dict{String, Any}())
   isnothing(name) && throw(ArgumentError("""
     The `name` keyword must be provided. Please consider using the `@named` macro,
     like so:
@@ -92,6 +94,8 @@ are set by flow elements. Flow variables are positive when entering the componen
   haskey(__overrides, "p_ref") && (p_ref = pop!(__overrides, "p_ref"))
   haskey(__overrides, "k_igv") && (k_igv = pop!(__overrides, "k_igv"))
   haskey(__overrides, "k_eta") && (k_eta = pop!(__overrides, "k_eta"))
+  haskey(__overrides, "tilt_flow") && (tilt_flow = pop!(__overrides, "tilt_flow"))
+  haskey(__overrides, "tilt_eff") && (tilt_eff = pop!(__overrides, "tilt_eff"))
   haskey(__overrides, "flow_table") && (flow_table = pop!(__overrides, "flow_table"))
   haskey(__overrides, "eff_table") && (eff_table = pop!(__overrides, "eff_table"))
 
@@ -136,6 +140,12 @@ are set by flow elements. Flow variables are positive when entering the componen
   __local__k_eta = k_eta
   append!(__params, @parameters (k_eta::Real), [description = "Efficiency reduction per degree squared of vane closure"])
   __dyad_seed_parameter!(__initial_conditions, __bindings, k_eta, __local__k_eta)
+  __local__tilt_flow = tilt_flow
+  append!(__params, @parameters (tilt_flow::Real), [description = "Map shape change: relative flow per unit of Nc and relative efficiency per unit of x, both zero at design"])
+  __dyad_seed_parameter!(__initial_conditions, __bindings, tilt_flow, __local__tilt_flow)
+  __local__tilt_eff = tilt_eff
+  append!(__params, @parameters (tilt_eff::Real))
+  __dyad_seed_parameter!(__initial_conditions, __bindings, tilt_eff, __local__tilt_eff)
 
   ### Final Parameters (assignments)
 
@@ -248,9 +258,9 @@ are set by flow elements. Flow variables are positive when entering the componen
   push!(__eqs, flow_map.u2 ~ x)
   push!(__eqs, eff_map.u1 ~ Nc)
   push!(__eqs, eff_map.u2 ~ x)
-  push!(__eqs, Wc ~ fc * W_des * f_igv * flow_map.y)
+  push!(__eqs, Wc ~ fc * W_des * f_igv * flow_map.y * (1 + tilt_flow * (Nc - 1)))
   push!(__eqs, W ~ Wc * (port_a.p / p_ref) / sqrt(port_a.T / T_ref))
-  push!(__eqs, eta ~ fe * eta_des * (eff_map.y - k_eta * igv ^ 2))
+  push!(__eqs, eta ~ fe * eta_des * (eff_map.y - k_eta * igv ^ 2) * (1 + tilt_eff * (x - 1)))
   push!(__eqs, h_in ~ GasTurbineEngineComponents.gas_h(port_a.T, 0.0))
   push!(__eqs, h_out ~ h_in + (GasTurbineEngineComponents.gas_h(GasTurbineEngineComponents.gas_T_isentropic(port_a.T, PR, 0.0), 0.0) - h_in) / eta)
   push!(__eqs, T_out ~ GasTurbineEngineComponents.gas_T(h_out, 0.0))

@@ -5,7 +5,7 @@
 
 
 @doc Markdown.doc"""
-   Combustor(; name, V, far, p0, T0, LHV, eta_b, __overrides)
+   Combustor(; name, steady, V, far, p0, T0, LHV, eta_b, __overrides)
 
 Combustor: hot-gas volume with fuel mass addition and heat release.
 Fuel mass flow is a signal input [kg/s]. The volume includes the first turbine nozzle, so nozzle
@@ -15,6 +15,7 @@ cooling air connects to port_a and T is the turbine inlet temperature after that
 
 | Name         | Description                         | Units  |   Default value |
 | ------------ | ----------------------------------- | ------ | --------------- |
+| `steady`         | Leave out storage of mass and energy                         | --  |   false |
 | `V`         |                          | m3  |   18.0 |
 | `far`         | Fuel-air ratio of the gas (0 = air)                         | --  |   0.0242665 |
 | `p0`         |                          | Pa  |   1.750896e6 |
@@ -44,7 +45,7 @@ are set by flow elements. Flow variables are positive when entering the componen
 | `m_net`         | Net mass flow into the volume                         | kg/s  |
 | `Q_rel`         |                          | W  |
 """
-@component function Combustor(; name = nothing, var"V"=Float64(18.0), var"far"=0.0242665, var"p0"=Float64(1750896.0), var"T0"=1623.15, var"LHV"=Float64(50000000.0), var"eta_b"=0.995, __overrides = Dict{String, Any}())
+@component function Combustor(; name = nothing, var"steady"=false, var"V"=Float64(18.0), var"far"=0.0242665, var"p0"=Float64(1750896.0), var"T0"=1623.15, var"LHV"=Float64(50000000.0), var"eta_b"=0.995, __overrides = Dict{String, Any}())
   isnothing(name) && throw(ArgumentError("""
     The `name` keyword must be provided. Please consider using the `@named` macro,
     like so:
@@ -63,6 +64,7 @@ are set by flow elements. Flow variables are positive when entering the componen
   __bindings = Dict{Symbolics.SymbolicT, Symbolics.SymbolicT}()
 
   ### Keyword argument overrides
+  haskey(__overrides, "steady") && (steady = pop!(__overrides, "steady"))
   haskey(__overrides, "V") && (V = pop!(__overrides, "V"))
   haskey(__overrides, "far") && (far = pop!(__overrides, "far"))
   haskey(__overrides, "p0") && (p0 = pop!(__overrides, "p0"))
@@ -159,8 +161,6 @@ are set by flow elements. Flow variables are positive when entering the componen
   isnothing(__ovr_Q_rel__guess) || (__guesses[Q_rel] = __ovr_Q_rel__guess)
 
   ### Initialization Equations
-  push!(__initialization_eqs, p ~ p0)
-  push!(__initialization_eqs, T ~ T0)
 
   ### Assertions
   __assertions = []
@@ -172,13 +172,22 @@ are set by flow elements. Flow variables are positive when entering the componen
   push!(__eqs, port_b.T ~ T)
   push!(__eqs, m ~ p * V / (GasTurbineEngineComponents.gas_R(far) * T))
   push!(__eqs, m_net ~ port_a.m_flow + port_b.m_flow + m_src)
-  # Mass balance, expanded in p and T
-  push!(__eqs, m * (ModelingToolkit.D_nounits(p) / p - ModelingToolkit.D_nounits(T) / T) ~ m_net)
-  # Energy balance
-  push!(__eqs, m * (GasTurbineEngineComponents.gas_cp(T, far) - GasTurbineEngineComponents.gas_R(far)) * ModelingToolkit.D_nounits(T) ~ port_a.H_flow + port_b.H_flow + Q_src - m_net * (GasTurbineEngineComponents.gas_h(T, far) - GasTurbineEngineComponents.gas_R(far) * T))
   push!(__eqs, m_src ~ Wf)
   push!(__eqs, Q_rel ~ Wf * LHV * eta_b)
   push!(__eqs, Q_src ~ Q_rel)
+
+  ### Control Structures
+  if steady
+    __guesses[p] = (p0)
+    __guesses[T] = (T0)
+    push!(__eqs, m_net ~ 0)
+    push!(__eqs, (port_a.H_flow + port_b.H_flow + Q_src) / (GasTurbineEngineComponents.gas_cp(T0, far) * T0) ~ 0)
+  else
+    push!(__initialization_eqs, p ~ p0)
+    push!(__initialization_eqs, T ~ T0)
+    push!(__eqs, m * (ModelingToolkit.D_nounits(p) / p - ModelingToolkit.D_nounits(T) / T) ~ m_net)
+    push!(__eqs, m * (GasTurbineEngineComponents.gas_cp(T, far) - GasTurbineEngineComponents.gas_R(far)) * ModelingToolkit.D_nounits(T) ~ port_a.H_flow + port_b.H_flow + Q_src - m_net * (GasTurbineEngineComponents.gas_h(T, far) - GasTurbineEngineComponents.gas_R(far) * T))
+  end
 
   # Return completely constructed System
   return System(__eqs, ModelingToolkit.t_nounits, __vars, __params; systems=__systems, initial_conditions=__initial_conditions, guesses=__guesses, name, initialization_eqs=__initialization_eqs, bindings=__bindings, assertions=__assertions)

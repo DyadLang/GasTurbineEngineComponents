@@ -5,7 +5,7 @@
 
 
 @doc Markdown.doc"""
-   Turbine(; name, flow_file, eff_file, flow_table, eff_table, W_des, N_des, p_in_des, T_in_des, PR_des, eta_des, far, __overrides)
+   Turbine(; name, flow_file, eff_file, flow_table, eff_table, W_des, N_des, p_in_des, T_in_des, PR_des, eta_des, far, tilt_flow, tilt_eff, __overrides)
 
 Turbine with a public map scaled to the design point.
 Flow function and efficiency relative to design are looked up at corrected speed Nc and x = (PR - 1)/(PR_des - 1):
@@ -29,6 +29,8 @@ Health inputs ft (flow capacity) and fe (efficiency) are 1.0 when healthy.
 | `PR_des`         |                          | --  |   16.703038 |
 | `eta_des`         |                          | --  |   0.919584 |
 | `far`         | Fuel-air ratio of the hot gas                         | --  |   0.0242665 |
+| `tilt_flow`         | Map shape change: relative flow per unit of Nc and relative efficiency per unit of x, both zero at design                         | --  |   0.0 |
+| `tilt_eff`         |                          | --  |   0.0 |
 
 ## Connectors
 
@@ -60,7 +62,7 @@ are set by flow elements. Flow variables are positive when entering the componen
 | `T_out`         | Temperature after the expansion, before the cooling air mixes in                         | K  |
 | `P_shaft`         |                          | W  |
 """
-@component function Turbine(; name = nothing, var"flow_file"="dyad://GasTurbineEngineComponents/maps/turbine_flow.csv", var"eff_file"="dyad://GasTurbineEngineComponents/maps/turbine_efficiency.csv", var"W_des"=559.24952, var"N_des"=314.159, var"p_in_des"=Float64(1750896.0), var"T_in_des"=1623.15, var"PR_des"=16.703038, var"eta_des"=0.919584, var"far"=0.0242665, var"flow_table"=nothing, var"eff_table"=nothing, __overrides = Dict{String, Any}())
+@component function Turbine(; name = nothing, var"flow_file"="dyad://GasTurbineEngineComponents/maps/turbine_flow.csv", var"eff_file"="dyad://GasTurbineEngineComponents/maps/turbine_efficiency.csv", var"W_des"=559.24952, var"N_des"=314.159, var"p_in_des"=Float64(1750896.0), var"T_in_des"=1623.15, var"PR_des"=16.703038, var"eta_des"=0.919584, var"far"=0.0242665, var"tilt_flow"=Float64(0.0), var"tilt_eff"=Float64(0.0), var"flow_table"=nothing, var"eff_table"=nothing, __overrides = Dict{String, Any}())
   isnothing(name) && throw(ArgumentError("""
     The `name` keyword must be provided. Please consider using the `@named` macro,
     like so:
@@ -88,6 +90,8 @@ are set by flow elements. Flow variables are positive when entering the componen
   haskey(__overrides, "PR_des") && (PR_des = pop!(__overrides, "PR_des"))
   haskey(__overrides, "eta_des") && (eta_des = pop!(__overrides, "eta_des"))
   haskey(__overrides, "far") && (far = pop!(__overrides, "far"))
+  haskey(__overrides, "tilt_flow") && (tilt_flow = pop!(__overrides, "tilt_flow"))
+  haskey(__overrides, "tilt_eff") && (tilt_eff = pop!(__overrides, "tilt_eff"))
   haskey(__overrides, "flow_table") && (flow_table = pop!(__overrides, "flow_table"))
   haskey(__overrides, "eff_table") && (eff_table = pop!(__overrides, "eff_table"))
 
@@ -129,6 +133,12 @@ are set by flow elements. Flow variables are positive when entering the componen
   __local__far = far
   append!(__params, @parameters (far::Real), [description = "Fuel-air ratio of the hot gas"])
   __dyad_seed_parameter!(__initial_conditions, __bindings, far, __local__far)
+  __local__tilt_flow = tilt_flow
+  append!(__params, @parameters (tilt_flow::Real), [description = "Map shape change: relative flow per unit of Nc and relative efficiency per unit of x, both zero at design"])
+  __dyad_seed_parameter!(__initial_conditions, __bindings, tilt_flow, __local__tilt_flow)
+  __local__tilt_eff = tilt_eff
+  append!(__params, @parameters (tilt_eff::Real))
+  __dyad_seed_parameter!(__initial_conditions, __bindings, tilt_eff, __local__tilt_eff)
 
   ### Final Parameters (assignments)
 
@@ -224,8 +234,8 @@ are set by flow elements. Flow variables are positive when entering the componen
   push!(__eqs, flow_map.u2 ~ x)
   push!(__eqs, eff_map.u1 ~ Nc)
   push!(__eqs, eff_map.u2 ~ x)
-  push!(__eqs, W ~ ft * W_des * (port_a.p / p_in_des) * sqrt(T_in_des / port_a.T) * flow_map.y)
-  push!(__eqs, eta ~ fe * eta_des * eff_map.y)
+  push!(__eqs, W ~ ft * W_des * (port_a.p / p_in_des) * sqrt(T_in_des / port_a.T) * flow_map.y * (1 + tilt_flow * (Nc - 1)))
+  push!(__eqs, eta ~ fe * eta_des * eff_map.y * (1 + tilt_eff * (x - 1)))
   push!(__eqs, h_in ~ GasTurbineEngineComponents.gas_h(port_a.T, far))
   push!(__eqs, h_out ~ h_in - eta * (h_in - GasTurbineEngineComponents.gas_h(GasTurbineEngineComponents.gas_T_isentropic(port_a.T, 1 / PR, far), far)))
   push!(__eqs, T_out ~ GasTurbineEngineComponents.gas_T(h_out, far))

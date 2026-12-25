@@ -100,8 +100,11 @@ end
 Lumped gas volume with mass and energy balance. States are pressure and temperature.
 m = p*V/(R*T) and U = m*(h(T) - R*T), with cp and h from the gas properties at fuel-air ratio far.
 Source terms m_src and Q_src are set by extending components.
+With steady = true the storage terms are left out and p and T follow from the balances at each instant.
 """
 partial component PartialVolume
+  "Leave out storage of mass and energy"
+  structural parameter steady::Boolean = false
   port_a = GasPort() {^port_a}
   port_b = GasPort() {^port_b}
   parameter V::Volume = 1.0
@@ -119,18 +122,26 @@ partial component PartialVolume
   "Net mass flow into the volume"
   variable m_net::MassFlowRate
 relations
-  initial p = p0
-  initial T = T0
   port_a.p = p
   port_b.p = p
   port_a.T = T
   port_b.T = T
   m = p * V / (GasTurbineEngineComponents.gas_R(far) * T)
   m_net = port_a.m_flow + port_b.m_flow + m_src
-  "Mass balance, expanded in p and T"
-  m * (der(p) / p - der(T) / T) = m_net
-  "Energy balance"
-  m * (GasTurbineEngineComponents.gas_cp(T, far) - GasTurbineEngineComponents.gas_R(far)) * der(T) = port_a.H_flow + port_b.H_flow + Q_src - m_net * (GasTurbineEngineComponents.gas_h(T, far) - GasTurbineEngineComponents.gas_R(far) * T)
+  if steady
+    guess p = p0
+    guess T = T0
+    m_net = 0
+    "Energy balance, divided by a reference enthalpy so that its residual is a mass flow like the one above"
+    (port_a.H_flow + port_b.H_flow + Q_src) / (GasTurbineEngineComponents.gas_cp(T0, far) * T0) = 0
+  else
+    initial p = p0
+    initial T = T0
+    "Mass balance, expanded in p and T"
+    m * (der(p) / p - der(T) / T) = m_net
+    "Energy balance"
+    m * (GasTurbineEngineComponents.gas_cp(T, far) - GasTurbineEngineComponents.gas_R(far)) * der(T) = port_a.H_flow + port_b.H_flow + Q_src - m_net * (GasTurbineEngineComponents.gas_h(T, far) - GasTurbineEngineComponents.gas_R(far) * T)
+  end
 metadata {
   "Dyad": {"icons": {"default": "dyad://GasTurbineEngineComponents/Plenum.svg"}},
   "_links": {
@@ -299,6 +310,9 @@ component Compressor
   parameter k_igv::Real = 0.01
   "Efficiency reduction per degree squared of vane closure"
   parameter k_eta::Real = 1.0e-4
+  "Map shape change: relative flow per unit of Nc and relative efficiency per unit of x, both zero at design"
+  parameter tilt_flow::Real = 0.0
+  parameter tilt_eff::Real = 0.0
   variable w::AngularVelocity
   variable Nc::Real
   variable PR::Real
@@ -324,9 +338,9 @@ relations
   flow_map.u2 = x
   eff_map.u1 = Nc
   eff_map.u2 = x
-  Wc = fc * W_des * f_igv * flow_map.y
+  Wc = fc * W_des * f_igv * flow_map.y * (1 + tilt_flow * (Nc - 1))
   W = Wc * (port_a.p / p_ref) / sqrt(port_a.T / T_ref)
-  eta = fe * eta_des * (eff_map.y - k_eta * igv ^ 2)
+  eta = fe * eta_des * (eff_map.y - k_eta * igv ^ 2) * (1 + tilt_eff * (x - 1))
   h_in = GasTurbineEngineComponents.gas_h(port_a.T, 0.0)
   h_out = h_in + (GasTurbineEngineComponents.gas_h(GasTurbineEngineComponents.gas_T_isentropic(port_a.T, PR, 0.0), 0.0) - h_in) / eta
   T_out = GasTurbineEngineComponents.gas_T(h_out, 0.0)
@@ -357,8 +371,11 @@ end
 Grid-connected synchronous generator (classical swing model, infinite bus).
 Load angle delta relative to the grid: der(delta) = w - w_s.
 Absorbed torque: tau_e = (P_max/w_s)*sin(delta) + D*(w - w_s).
+With steady = true the shaft turns at grid speed and the generator takes whatever torque is delivered.
 """
 component SyncGenerator
+  "Hold the shaft at grid speed instead of solving the swing equation"
+  structural parameter steady::Boolean = false
   spline = Spline() {^spline}
   "Electrical power delivered to the grid [W]"
   P_out = RealOutput() {^P_out}
@@ -373,10 +390,15 @@ component SyncGenerator
   "Electrical power delivered to the grid"
   variable P_elec::Power
 relations
-  initial delta = delta0
   w = der(spline.phi)
-  der(delta) = w - w_s
-  tau_e = P_max / w_s * sin(delta) + D * (w - w_s)
+  if steady
+    w = w_s
+    delta = asin(tau_e * w_s / P_max)
+  else
+    initial delta = delta0
+    der(delta) = w - w_s
+    tau_e = P_max / w_s * sin(delta) + D * (w - w_s)
+  end
   spline.tau = tau_e
   P_elec = eta_gen * tau_e * w
   P_out = P_elec
@@ -432,6 +454,9 @@ component Turbine
   parameter eta_des::Real = 0.919584
   "Fuel-air ratio of the hot gas"
   parameter far::Real = 0.0242665
+  "Map shape change: relative flow per unit of Nc and relative efficiency per unit of x, both zero at design"
+  parameter tilt_flow::Real = 0.0
+  parameter tilt_eff::Real = 0.0
   variable w::AngularVelocity
   "Corrected speed relative to design"
   variable Nc::Real
@@ -454,8 +479,8 @@ relations
   flow_map.u2 = x
   eff_map.u1 = Nc
   eff_map.u2 = x
-  W = ft * W_des * (port_a.p / p_in_des) * sqrt(T_in_des / port_a.T) * flow_map.y
-  eta = fe * eta_des * eff_map.y
+  W = ft * W_des * (port_a.p / p_in_des) * sqrt(T_in_des / port_a.T) * flow_map.y * (1 + tilt_flow * (Nc - 1))
+  eta = fe * eta_des * eff_map.y * (1 + tilt_eff * (x - 1))
   h_in = GasTurbineEngineComponents.gas_h(port_a.T, far)
   h_out = h_in - eta * (h_in - GasTurbineEngineComponents.gas_h(GasTurbineEngineComponents.gas_T_isentropic(port_a.T, 1 / PR, far), far))
   T_out = GasTurbineEngineComponents.gas_T(h_out, far)

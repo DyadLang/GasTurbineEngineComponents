@@ -5,7 +5,7 @@
 
 
 @doc Markdown.doc"""
-   Plenum(; name, V, far, p0, T0, __overrides)
+   Plenum(; name, steady, V, far, p0, T0, __overrides)
 
 Adiabatic plenum (no sources)
 
@@ -13,6 +13,7 @@ Adiabatic plenum (no sources)
 
 | Name         | Description                         | Units  |   Default value |
 | ------------ | ----------------------------------- | ------ | --------------- |
+| `steady`         | Leave out storage of mass and energy                         | --  |   false |
 | `V`         |                          | m3  |   1.0 |
 | `far`         | Fuel-air ratio of the gas (0 = air)                         | --  |   0.0 |
 | `p0`         |                          | Pa  |   101325.0 |
@@ -38,7 +39,7 @@ are set by flow elements. Flow variables are positive when entering the componen
 | `Q_src`         | Heat source (e.g. heat release)                         | W  |
 | `m_net`         | Net mass flow into the volume                         | kg/s  |
 """
-@component function Plenum(; name = nothing, var"V"=Float64(1.0), var"far"=Float64(0.0), var"p0"=Float64(101325.0), var"T0"=288.15, __overrides = Dict{String, Any}())
+@component function Plenum(; name = nothing, var"steady"=false, var"V"=Float64(1.0), var"far"=Float64(0.0), var"p0"=Float64(101325.0), var"T0"=288.15, __overrides = Dict{String, Any}())
   isnothing(name) && throw(ArgumentError("""
     The `name` keyword must be provided. Please consider using the `@named` macro,
     like so:
@@ -57,6 +58,7 @@ are set by flow elements. Flow variables are positive when entering the componen
   __bindings = Dict{Symbolics.SymbolicT, Symbolics.SymbolicT}()
 
   ### Keyword argument overrides
+  haskey(__overrides, "steady") && (steady = pop!(__overrides, "steady"))
   haskey(__overrides, "V") && (V = pop!(__overrides, "V"))
   haskey(__overrides, "far") && (far = pop!(__overrides, "far"))
   haskey(__overrides, "p0") && (p0 = pop!(__overrides, "p0"))
@@ -139,8 +141,6 @@ are set by flow elements. Flow variables are positive when entering the componen
   isnothing(__ovr_m_net__guess) || (__guesses[m_net] = __ovr_m_net__guess)
 
   ### Initialization Equations
-  push!(__initialization_eqs, p ~ p0)
-  push!(__initialization_eqs, T ~ T0)
 
   ### Assertions
   __assertions = []
@@ -152,12 +152,21 @@ are set by flow elements. Flow variables are positive when entering the componen
   push!(__eqs, port_b.T ~ T)
   push!(__eqs, m ~ p * V / (GasTurbineEngineComponents.gas_R(far) * T))
   push!(__eqs, m_net ~ port_a.m_flow + port_b.m_flow + m_src)
-  # Mass balance, expanded in p and T
-  push!(__eqs, m * (ModelingToolkit.D_nounits(p) / p - ModelingToolkit.D_nounits(T) / T) ~ m_net)
-  # Energy balance
-  push!(__eqs, m * (GasTurbineEngineComponents.gas_cp(T, far) - GasTurbineEngineComponents.gas_R(far)) * ModelingToolkit.D_nounits(T) ~ port_a.H_flow + port_b.H_flow + Q_src - m_net * (GasTurbineEngineComponents.gas_h(T, far) - GasTurbineEngineComponents.gas_R(far) * T))
   push!(__eqs, m_src ~ 0)
   push!(__eqs, Q_src ~ 0)
+
+  ### Control Structures
+  if steady
+    __guesses[p] = (p0)
+    __guesses[T] = (T0)
+    push!(__eqs, m_net ~ 0)
+    push!(__eqs, (port_a.H_flow + port_b.H_flow + Q_src) / (GasTurbineEngineComponents.gas_cp(T0, far) * T0) ~ 0)
+  else
+    push!(__initialization_eqs, p ~ p0)
+    push!(__initialization_eqs, T ~ T0)
+    push!(__eqs, m * (ModelingToolkit.D_nounits(p) / p - ModelingToolkit.D_nounits(T) / T) ~ m_net)
+    push!(__eqs, m * (GasTurbineEngineComponents.gas_cp(T, far) - GasTurbineEngineComponents.gas_R(far)) * ModelingToolkit.D_nounits(T) ~ port_a.H_flow + port_b.H_flow + Q_src - m_net * (GasTurbineEngineComponents.gas_h(T, far) - GasTurbineEngineComponents.gas_R(far) * T))
+  end
 
   # Return completely constructed System
   return System(__eqs, ModelingToolkit.t_nounits, __vars, __params; systems=__systems, initial_conditions=__initial_conditions, guesses=__guesses, name, initialization_eqs=__initialization_eqs, bindings=__bindings, assertions=__assertions)
