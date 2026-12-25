@@ -5,7 +5,7 @@
 
 
 @doc Markdown.doc"""
-Gas-path port for a calorically perfect ideal gas, staggered-grid formulation.
+Gas-path port for an ideal gas, staggered-grid formulation.
 Pressure and temperature are set by volumes (or boundaries); mass and enthalpy flow
 are set by flow elements. Flow variables are positive when entering the component.
 """

@@ -5,25 +5,34 @@
 
 
 @doc Markdown.doc"""
-   GasTurbineCore(; name, J, w_grid, p_amb, T_amb, __overrides)
+   GasTurbineCore(; name, steady, J, w_grid, f_seal, __overrides)
 
-Single-shaft heavy-duty gas turbine (~45 MW class, 50 Hz) connected to the grid.
+Single-shaft heavy-duty gas turbine (250 MW class, 50 Hz) connected to the grid.
 Gas path: inlet -> compressor -> CDP plenum -> liner loss -> combustor -> turbine -> exhaust plenum -> stack -> atmosphere.
-Inputs: fuel mass flow and four gas-path health factors (1.0 = new and clean).
-Outputs: shaft speed, compressor discharge pressure/temperature, exhaust gas temperature, electrical power.
+Cooling air, 18 % of the inlet flow, leaves the CDP plenum: half cools the first nozzle and mixes in
+ahead of the turbine, half cools the rotor and mixes in at the turbine exit.
+The stack loss includes the back pressure of an optional heat-recovery steam generator.
+Inputs: fuel mass flow, inlet guide vane closure, ambient pressure and temperature, and four gas-path
+health factors (1.0 = new and clean).
+The parameter f_seal scales the rotor cooling flow: worn seals let more air past the turbine.
+Outputs: shaft speed, compressor discharge pressure/temperature, exhaust gas temperature, electrical power,
+rotor cooling air flow.
 
 ## Parameters:
 
 | Name         | Description                         | Units  |   Default value |
 | ------------ | ----------------------------------- | ------ | --------------- |
-| `J`         |                          | kg.m2  |   5000.0 |
+| `steady`         | Steady operating points: no storage in the gas volumes, shaft held at grid speed                         | --  |   false |
+| `J`         |                          | kg.m2  |   35000.0 |
 | `w_grid`         |                          | rad/s  |   314.159 |
-| `p_amb`         |                          | Pa  |   101325.0 |
-| `T_amb`         |                          | K  |   288.15 |
+| `f_seal`         | Rotor cooling flow relative to new seals                         | --  |   1.0 |
 
 ## Connectors
 
  * `Wf` - This connector represents a real signal as an input to a component ([`RealInput`](@ref))
+ * `igv` - This connector represents a real signal as an input to a component ([`RealInput`](@ref))
+ * `p_amb` - This connector represents a real signal as an input to a component ([`RealInput`](@ref))
+ * `T_amb` - This connector represents a real signal as an input to a component ([`RealInput`](@ref))
  * `hc_flow` - This connector represents a real signal as an input to a component ([`RealInput`](@ref))
  * `hc_eff` - This connector represents a real signal as an input to a component ([`RealInput`](@ref))
  * `ht_flow` - This connector represents a real signal as an input to a component ([`RealInput`](@ref))
@@ -33,8 +42,9 @@ Outputs: shaft speed, compressor discharge pressure/temperature, exhaust gas tem
  * `y_T3` - This connector represents a real signal as an output from a component ([`RealOutput`](@ref))
  * `y_EGT` - This connector represents a real signal as an output from a component ([`RealOutput`](@ref))
  * `y_Pe` - This connector represents a real signal as an output from a component ([`RealOutput`](@ref))
+ * `y_Wc` - This connector represents a real signal as an output from a component ([`RealOutput`](@ref))
 """
-@component function GasTurbineCore(; name = nothing, var"J"=Float64(5000.0), var"w_grid"=314.159, var"p_amb"=Float64(101325.0), var"T_amb"=288.15, __overrides = Dict{String, Any}())
+@component function GasTurbineCore(; name = nothing, var"steady"=false, var"J"=Float64(35000.0), var"w_grid"=314.159, var"f_seal"=Float64(1.0), __overrides = Dict{String, Any}())
   isnothing(name) && throw(ArgumentError("""
     The `name` keyword must be provided. Please consider using the `@named` macro,
     like so:
@@ -53,10 +63,10 @@ Outputs: shaft speed, compressor discharge pressure/temperature, exhaust gas tem
   __bindings = Dict{Symbolics.SymbolicT, Symbolics.SymbolicT}()
 
   ### Keyword argument overrides
+  haskey(__overrides, "steady") && (steady = pop!(__overrides, "steady"))
   haskey(__overrides, "J") && (J = pop!(__overrides, "J"))
   haskey(__overrides, "w_grid") && (w_grid = pop!(__overrides, "w_grid"))
-  haskey(__overrides, "p_amb") && (p_amb = pop!(__overrides, "p_amb"))
-  haskey(__overrides, "T_amb") && (T_amb = pop!(__overrides, "T_amb"))
+  haskey(__overrides, "f_seal") && (f_seal = pop!(__overrides, "f_seal"))
 
   ### Structural Parameters (functions)
 
@@ -77,17 +87,17 @@ Outputs: shaft speed, compressor discharge pressure/temperature, exhaust gas tem
   __local__w_grid = w_grid
   append!(__params, @parameters (w_grid::Real))
   __dyad_seed_parameter!(__initial_conditions, __bindings, w_grid, __local__w_grid)
-  __local__p_amb = p_amb
-  append!(__params, @parameters (p_amb::Real))
-  __dyad_seed_parameter!(__initial_conditions, __bindings, p_amb, __local__p_amb)
-  __local__T_amb = T_amb
-  append!(__params, @parameters (T_amb::Real), [bounds = (0, Inf)])
-  __dyad_seed_parameter!(__initial_conditions, __bindings, T_amb, __local__T_amb)
+  __local__f_seal = f_seal
+  append!(__params, @parameters (f_seal::Real), [description = "Rotor cooling flow relative to new seals"])
+  __dyad_seed_parameter!(__initial_conditions, __bindings, f_seal, __local__f_seal)
 
   ### Final Parameters (assignments)
 
   ### Final Path Parameters
   append!(__vars, @variables (Wf(t)::Real), [input = true])
+  append!(__vars, @variables (igv(t)::Real), [input = true])
+  append!(__vars, @variables (p_amb(t)::Real), [input = true])
+  append!(__vars, @variables (T_amb(t)::Real), [input = true])
   append!(__vars, @variables (hc_flow(t)::Real), [input = true])
   append!(__vars, @variables (hc_eff(t)::Real), [input = true])
   append!(__vars, @variables (ht_flow(t)::Real), [input = true])
@@ -97,6 +107,7 @@ Outputs: shaft speed, compressor discharge pressure/temperature, exhaust gas tem
   append!(__vars, @variables (y_T3(t)::Real), [output = true])
   append!(__vars, @variables (y_EGT(t)::Real), [output = true])
   append!(__vars, @variables (y_Pe(t)::Real), [output = true])
+  append!(__vars, @variables (y_Wc(t)::Real), [output = true])
 
   ### Variables (declarations)
 
@@ -108,37 +119,43 @@ Outputs: shaft speed, compressor discharge pressure/temperature, exhaust gas tem
   ### Components
   # Subcomponent inlet of type GasTurbineEngineComponents.Ambient
   __sub_inlet_overrides = __pop_subcomponent_overrides!(__overrides, "inlet")
-  push!(__systems, @named inlet = GasTurbineEngineComponents.Ambient(; p_amb=p_amb, T_amb=T_amb, __overrides = __sub_inlet_overrides))
+  push!(__systems, @named inlet = GasTurbineEngineComponents.Ambient(; __overrides = __sub_inlet_overrides))
   # Subcomponent comp of type GasTurbineEngineComponents.Compressor
   __sub_comp_overrides = __pop_subcomponent_overrides!(__overrides, "comp")
   push!(__systems, @named comp = GasTurbineEngineComponents.Compressor(; __overrides = __sub_comp_overrides))
   # Subcomponent cdp of type GasTurbineEngineComponents.Plenum
   __sub_cdp_overrides = __pop_subcomponent_overrides!(__overrides, "cdp")
-  push!(__systems, @named cdp = GasTurbineEngineComponents.Plenum(; V=Float64(8.0), p0=Float64(1519875.0), T0=679.54, __overrides = __sub_cdp_overrides))
+  push!(__systems, @named cdp = GasTurbineEngineComponents.Plenum(; steady=steady, V=Float64(37.0), p0=Float64(1823850.0), T0=695.538, __overrides = __sub_cdp_overrides))
   # Subcomponent liner of type GasTurbineEngineComponents.PressureLoss
   __sub_liner_overrides = __pop_subcomponent_overrides!(__overrides, "liner")
-  push!(__systems, @named liner = GasTurbineEngineComponents.PressureLoss(; W_nom=Float64(130.0), dp_nom=Float64(60795.0), rho_nom=7.791752, __overrides = __sub_liner_overrides))
+  push!(__systems, @named liner = GasTurbineEngineComponents.PressureLoss(; W_nom=Float64(492.0), dp_nom=Float64(72954.0), p_nom=Float64(1823850.0), T_nom=695.538, __overrides = __sub_liner_overrides))
   # Subcomponent comb of type GasTurbineEngineComponents.Combustor
   __sub_comb_overrides = __pop_subcomponent_overrides!(__overrides, "comb")
-  push!(__systems, @named comb = GasTurbineEngineComponents.Combustor(; p0=Float64(1459080.0), T0=Float64(1450.0), __overrides = __sub_comb_overrides))
+  push!(__systems, @named comb = GasTurbineEngineComponents.Combustor(; steady=steady, __overrides = __sub_comb_overrides))
+  # Subcomponent nozzle_bleed of type GasTurbineEngineComponents.CoolingBleed
+  __sub_nozzle_bleed_overrides = __pop_subcomponent_overrides!(__overrides, "nozzle_bleed")
+  push!(__systems, @named nozzle_bleed = GasTurbineEngineComponents.CoolingBleed(; W_nom=Float64(54.0), PR_nom=1.0416667, __overrides = __sub_nozzle_bleed_overrides))
+  # Subcomponent rotor_bleed of type GasTurbineEngineComponents.CoolingBleed
+  __sub_rotor_bleed_overrides = __pop_subcomponent_overrides!(__overrides, "rotor_bleed")
+  push!(__systems, @named rotor_bleed = GasTurbineEngineComponents.CoolingBleed(; W_nom=Float64(54.0), PR_nom=4.2572, f=f_seal, __overrides = __sub_rotor_bleed_overrides))
   # Subcomponent turb of type GasTurbineEngineComponents.Turbine
   __sub_turb_overrides = __pop_subcomponent_overrides!(__overrides, "turb")
   push!(__systems, @named turb = GasTurbineEngineComponents.Turbine(; __overrides = __sub_turb_overrides))
   # Subcomponent exhaust of type GasTurbineEngineComponents.Plenum
   __sub_exhaust_overrides = __pop_subcomponent_overrides!(__overrides, "exhaust")
-  push!(__systems, @named exhaust = GasTurbineEngineComponents.Plenum(; V=Float64(30.0), cp=Float64(1150.0), p0=Float64(104825.0), T0=828.31, __overrides = __sub_exhaust_overrides))
+  push!(__systems, @named exhaust = GasTurbineEngineComponents.Plenum(; steady=steady, V=Float64(140.0), far=0.0220825, p0=Float64(104825.0), T0=887.384, __overrides = __sub_exhaust_overrides))
   # Subcomponent stack of type GasTurbineEngineComponents.PressureLoss
   __sub_stack_overrides = __pop_subcomponent_overrides!(__overrides, "stack")
-  push!(__systems, @named stack = GasTurbineEngineComponents.PressureLoss(; W_nom=132.677, dp_nom=Float64(3500.0), rho_nom=0.4408746, cp=Float64(1150.0), __overrides = __sub_stack_overrides))
+  push!(__systems, @named stack = GasTurbineEngineComponents.PressureLoss(; W_nom=613.24952, dp_nom=Float64(3500.0), p_nom=Float64(104825.0), T_nom=887.384, far=0.0220825, __overrides = __sub_stack_overrides))
   # Subcomponent atm of type GasTurbineEngineComponents.AmbientSink
   __sub_atm_overrides = __pop_subcomponent_overrides!(__overrides, "atm")
-  push!(__systems, @named atm = GasTurbineEngineComponents.AmbientSink(; p_amb=p_amb, T_amb=T_amb, __overrides = __sub_atm_overrides))
+  push!(__systems, @named atm = GasTurbineEngineComponents.AmbientSink(; __overrides = __sub_atm_overrides))
   # Subcomponent rotor of type RotationalComponents.Components.Inertia
   __sub_rotor_overrides = __pop_subcomponent_overrides!(__overrides, "rotor")
   push!(__systems, @named rotor = RotationalComponents.Components.Inertia(; J=J, __overrides = __sub_rotor_overrides))
   # Subcomponent gen of type GasTurbineEngineComponents.SyncGenerator
   __sub_gen_overrides = __pop_subcomponent_overrides!(__overrides, "gen")
-  push!(__systems, @named gen = GasTurbineEngineComponents.SyncGenerator(; w_s=w_grid, __overrides = __sub_gen_overrides))
+  push!(__systems, @named gen = GasTurbineEngineComponents.SyncGenerator(; steady=steady, w_s=w_grid, __overrides = __sub_gen_overrides))
   # Subcomponent speed of type RotationalComponents.Sensors.VelocitySensor
   __sub_speed_overrides = __pop_subcomponent_overrides!(__overrides, "speed")
   push!(__systems, @named speed = RotationalComponents.Sensors.VelocitySensor(; __overrides = __sub_speed_overrides))
@@ -156,7 +173,6 @@ Outputs: shaft speed, compressor discharge pressure/temperature, exhaust gas tem
 
   ### Initialization Equations
   push!(__initialization_eqs, rotor.phi ~ 0.0)
-  push!(__initialization_eqs, rotor.w ~ w_grid)
 
   ### Assertions
   __assertions = []
@@ -164,15 +180,19 @@ Outputs: shaft speed, compressor discharge pressure/temperature, exhaust gas tem
   ### Equations
   push!(__eqs, connect(inlet.port, comp.port_a))
   push!(__eqs, connect(comp.port_b, cdp.port_a))
-  push!(__eqs, connect(cdp.port_b, liner.port_a, cdp_sensor.port))
-  push!(__eqs, connect(liner.port_b, comb.port_a))
+  push!(__eqs, connect(cdp.port_b, liner.port_a, cdp_sensor.port, nozzle_bleed.port_a, rotor_bleed.port_a))
+  push!(__eqs, connect(liner.port_b, comb.port_a, nozzle_bleed.port_b))
+  push!(__eqs, connect(rotor_bleed.port_b, turb.cooling))
   push!(__eqs, connect(comb.port_b, turb.port_a))
   push!(__eqs, connect(turb.port_b, exhaust.port_a))
   push!(__eqs, connect(exhaust.port_b, stack.port_a, egt_sensor.port))
   push!(__eqs, connect(stack.port_b, atm.port))
   push!(__eqs, connect(comp.spline, rotor.spline_a))
   push!(__eqs, connect(rotor.spline_b, turb.spline, gen.spline, speed.spline))
+  push!(__eqs, connect(p_amb, inlet.p_amb, atm.p_amb))
+  push!(__eqs, connect(T_amb, inlet.T_amb, atm.T_amb))
   push!(__eqs, connect(Wf, comb.Wf))
+  push!(__eqs, connect(igv, comp.igv))
   push!(__eqs, connect(hc_flow, comp.fc))
   push!(__eqs, connect(hc_eff, comp.fe))
   push!(__eqs, connect(ht_flow, turb.ft))
@@ -181,7 +201,19 @@ Outputs: shaft speed, compressor discharge pressure/temperature, exhaust gas tem
   push!(__eqs, connect(cdp_sensor.p, y_P3))
   push!(__eqs, connect(cdp_sensor.T, y_T3))
   push!(__eqs, connect(egt_sensor.T, y_EGT))
+  push!(__eqs, connect(rotor_bleed.W_out, y_Wc))
   push!(__eqs, connect(gen.P_out, y_Pe))
+
+  ### Control Structures
+  if steady
+    __guesses[cdp_sensor.p] = (cdp.p0)
+    __guesses[cdp_sensor.T] = (cdp.T0)
+    __guesses[egt_sensor.p] = (exhaust.p0)
+    __guesses[egt_sensor.T] = (exhaust.T0)
+    __guesses[stack.T_up] = (exhaust.T0)
+  else
+    push!(__initialization_eqs, rotor.w ~ w_grid)
+  end
 
   # Return completely constructed System
   return System(__eqs, ModelingToolkit.t_nounits, __vars, __params; systems=__systems, initial_conditions=__initial_conditions, guesses=__guesses, name, initialization_eqs=__initialization_eqs, bindings=__bindings, assertions=__assertions)

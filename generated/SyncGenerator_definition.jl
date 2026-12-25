@@ -5,21 +5,23 @@
 
 
 @doc Markdown.doc"""
-   SyncGenerator(; name, P_max, w_s, D, eta_gen, delta0, __overrides)
+   SyncGenerator(; name, steady, P_max, w_s, D, eta_gen, delta0, __overrides)
 
 Grid-connected synchronous generator (classical swing model, infinite bus).
 Load angle delta relative to the grid: der(delta) = w - w_s.
 Absorbed torque: tau_e = (P_max/w_s)*sin(delta) + D*(w - w_s).
+With steady = true the shaft turns at grid speed and the generator takes whatever torque is delivered.
 
 ## Parameters:
 
 | Name         | Description                         | Units  |   Default value |
 | ------------ | ----------------------------------- | ------ | --------------- |
-| `P_max`         |                          | W  |   100.0e6 |
+| `steady`         | Hold the shaft at grid speed instead of solving the swing equation                         | --  |   false |
+| `P_max`         |                          | W  |   550.0e6 |
 | `w_s`         |                          | rad/s  |   314.159 |
-| `D`         |                          | N.m.s/rad  |   25000.0 |
+| `D`         |                          | N.m.s/rad  |   137500.0 |
 | `eta_gen`         |                          | --  |   0.985 |
-| `delta0`         |                          | rad  |   0.45 |
+| `delta0`         |                          | rad  |   0.48 |
 
 ## Connectors
 
@@ -35,7 +37,7 @@ Absorbed torque: tau_e = (P_max/w_s)*sin(delta) + D*(w - w_s).
 | `tau_e`         |                          | N.m  |
 | `P_elec`         | Electrical power delivered to the grid                         | W  |
 """
-@component function SyncGenerator(; name = nothing, var"P_max"=Float64(100000000.0), var"w_s"=314.159, var"D"=Float64(25000.0), var"eta_gen"=0.985, var"delta0"=0.45, __overrides = Dict{String, Any}())
+@component function SyncGenerator(; name = nothing, var"steady"=false, var"P_max"=Float64(550000000.0), var"w_s"=314.159, var"D"=Float64(137500.0), var"eta_gen"=0.985, var"delta0"=0.48, __overrides = Dict{String, Any}())
   isnothing(name) && throw(ArgumentError("""
     The `name` keyword must be provided. Please consider using the `@named` macro,
     like so:
@@ -54,6 +56,7 @@ Absorbed torque: tau_e = (P_max/w_s)*sin(delta) + D*(w - w_s).
   __bindings = Dict{Symbolics.SymbolicT, Symbolics.SymbolicT}()
 
   ### Keyword argument overrides
+  haskey(__overrides, "steady") && (steady = pop!(__overrides, "steady"))
   haskey(__overrides, "P_max") && (P_max = pop!(__overrides, "P_max"))
   haskey(__overrides, "w_s") && (w_s = pop!(__overrides, "w_s"))
   haskey(__overrides, "D") && (D = pop!(__overrides, "D"))
@@ -130,18 +133,25 @@ Absorbed torque: tau_e = (P_max/w_s)*sin(delta) + D*(w - w_s).
   isnothing(__ovr_P_elec__guess) || (__guesses[P_elec] = __ovr_P_elec__guess)
 
   ### Initialization Equations
-  push!(__initialization_eqs, delta ~ delta0)
 
   ### Assertions
   __assertions = []
 
   ### Equations
   push!(__eqs, w ~ ModelingToolkit.D_nounits(spline.phi))
-  push!(__eqs, ModelingToolkit.D_nounits(delta) ~ w - w_s)
-  push!(__eqs, tau_e ~ P_max / w_s * sin(delta) + D * (w - w_s))
   push!(__eqs, spline.tau ~ tau_e)
   push!(__eqs, P_elec ~ eta_gen * tau_e * w)
   push!(__eqs, P_out ~ P_elec)
+
+  ### Control Structures
+  if steady
+    push!(__eqs, w ~ w_s)
+    push!(__eqs, delta ~ asin(tau_e * w_s / P_max))
+  else
+    push!(__initialization_eqs, delta ~ delta0)
+    push!(__eqs, ModelingToolkit.D_nounits(delta) ~ w - w_s)
+    push!(__eqs, tau_e ~ P_max / w_s * sin(delta) + D * (w - w_s))
+  end
 
   # Return completely constructed System
   return System(__eqs, ModelingToolkit.t_nounits, __vars, __params; systems=__systems, initial_conditions=__initial_conditions, guesses=__guesses, name, initialization_eqs=__initialization_eqs, bindings=__bindings, assertions=__assertions)

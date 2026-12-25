@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000">
+  <rect x="40" y="40" width="920" height="920" rx="80" fill="#f4fafd" stroke="#2f6f9f" stroke-width="16"/>
+  <path d="M170 820V170M170 820h680" stroke="#2c3e50" stroke-width="22" stroke-linecap="round" fill="none"/>
+  <path d="M190 330h640" stroke="#c0392b" stroke-width="22" stroke-dasharray="60 36"/>
+  <path d="M190 740c150 0 170-380 340-404 60-6 200 0 300 0" stroke="#138d90" stroke-width="30" fill="none" stroke-linecap="round"/>
+  <text x="510" y="260" font-family="Arial, Helvetica, sans-serif" font-size="120" font-weight="bold" fill="#c0392b" text-anchor="middle">T max</text>
+  <text x="640" y="640" font-family="Arial, Helvetica, sans-serif" font-size="150" font-weight="bold" fill="#138d90" text-anchor="middle">MW</text>
+</svg>

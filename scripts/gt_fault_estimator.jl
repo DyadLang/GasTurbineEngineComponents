@@ -4,8 +4,11 @@
 #     z = [engine states (8) ; fuel flow ; hcf ; hce ; htf ; hte]
 # Process model: the compiled Dyad `EstimatorModel` (GasTurbineCore) integrated with fixed-step RK4.
 # Health factors and fuel flow are random walks. Measurements: speed, CDP, CDT, EGT, MW, fuel flow.
+# The guide vane position is a known input.
 # Diagnosis: health deviations are matched against a fault-signature library, then a ramp is
 # fitted to the matched signature to estimate onset time and magnitude.
+#
+# scripts/track_unit.jl reuses the engine model and the filter for a unit that wears over months.
 #
 #   julia +dyad-3.6.0 --project=scripts scripts/gt_fault_estimator.jl
 using GasTurbineEngineComponents
@@ -22,12 +25,14 @@ const HEALTH_NAMES = ["hcf (compressor flow capacity)", "hce (compressor efficie
 struct EngineModel{F, G, S, P}
     f!::F                 # in-place RHS f!(du, u, p, t)
     obs::G                # observed sensor outputs
-    pset!::S              # parameter setter [Wf, hcf, hce, htf, hte]
+    pset!::S              # parameter setter [Wf, igv, p_amb, T_amb, hcf, hce, htf, hte, hsl]
     p::P                  # parameter object (mutated per call)
     u_nom::Vector{Float64}
     keep::Vector{Int}     # state indices used by the filter (absolute shaft angle excluded)
     iphi::Int
     dt::Float64
+    igv::Base.RefValue{Float64}   # guide vane closure of the current step [deg]
+    weather::Base.RefValue{NTuple{2, Float64}}   # ambient pressure [Pa] and temperature [K]
     buf::NTuple{6, Vector{Float64}}
 end
 
@@ -38,19 +43,24 @@ function EngineModel(; dt = 0.01)
     xs = unknowns(sys)
     iphi = findfirst(x -> occursin("spline₊phi", string(x)), xs)
     keep = setdiff(1:length(xs), iphi)
-    obs = getsym(sys, [sys.core.y_N, sys.core.y_P3, sys.core.y_T3, sys.core.y_EGT, sys.core.y_Pe])
-    pset! = setp(sys, [sys.Wf_in, sys.hcf, sys.hce, sys.htf, sys.hte])
+    obs = getsym(sys, [sys.core.y_N, sys.core.y_P3, sys.core.y_T3, sys.core.y_EGT, sys.core.y_Pe, sys.core.y_Wc])
+    pset! = setp(sys, [sys.Wf_in, sys.igv_in, sys.p_in, sys.T_in, sys.hcf, sys.hce, sys.htf, sys.hte, sys.hsl])
     nx = length(xs)
     buf = ntuple(_ -> zeros(nx), 6)
-    EngineModel(prob.f, obs, pset!, deepcopy(prob.p), copy(prob.u0), keep, iphi, dt, buf)
+    # Use the parameters of this problem as they are. A deepcopy would copy the map lookups in them
+    # but leave their internal pointers on the originals, which can be freed.
+    EngineModel(prob.f, obs, pset!, prob.p, copy(prob.u0), keep, iphi, dt, Ref(0.0), Ref((101325.0, 288.15)), buf)
 end
 
-"Integrate the engine model over T seconds from reduced state x with inputs θ = [Wf, h...]."
+# The rotor cooling flow factor is an optional last entry of θ.
+set_inputs!(m::EngineModel, θ) = m.pset!(m.p, [θ[1], m.igv[], m.weather[]..., θ[2], θ[3], θ[4], θ[5], length(θ) == 6 ? θ[6] : 1.0])
+
+"Integrate the engine model over T seconds from reduced state x with inputs θ = [Wf, hcf, hce, htf, hte] or [Wf, hcf, hce, htf, hte, hsl]."
 function propagate!(m::EngineModel, x::AbstractVector, θ::AbstractVector, T)
     u, k1, k2, k3, k4, tmp = m.buf
     u[m.keep] .= x
     u[m.iphi] = 0.0
-    m.pset!(m.p, θ)
+    set_inputs!(m, θ)
     dt = m.dt
     for _ in 1:round(Int, T / dt)
         m.f!(k1, u, m.p, 0.0)
@@ -62,13 +72,45 @@ function propagate!(m::EngineModel, x::AbstractVector, θ::AbstractVector, T)
     return u[m.keep]
 end
 
-"Sensor vector in log units: [N rpm, P3 bar, T3 K, EGT K, Pe MW, Wf kg/s]."
-function sensors(m::EngineModel, x::AbstractVector, θ::AbstractVector)
+"""
+Steady operating point for inputs θ, by Newton's method from a nearby reduced state x. The Jacobian comes from finite
+differences. This gives the state that `propagate!` settles to, in under a millisecond.
+"""
+function settle(m::EngineModel, x::AbstractVector, θ::AbstractVector; tol = 1e-9, maxiters = 30)
+    u, du, du2 = m.buf[1], m.buf[2], m.buf[3]
+    u[m.iphi] = 0.0
+    set_inputs!(m, θ)
+    x, s, n = copy(x), abs.(m.u_nom[m.keep]), length(x)
+    J = zeros(n, n)
+    for _ in 1:maxiters
+        u[m.keep] .= x
+        m.f!(du, u, m.p, 0.0)
+        for (j, k) in enumerate(m.keep)
+            step = 1e-7 * s[j]
+            u[k] = x[j] + step
+            m.f!(du2, u, m.p, 0.0)
+            u[k] = x[j]
+            J[:, j] .= (du2[m.keep] .- du[m.keep]) ./ 1e-7        # with respect to x / s
+        end
+        change = -(J \ du[m.keep])
+        x .+= s .* change .* min(1, 0.1 / maximum(abs, change))   # at most 10 % per iteration
+        maximum(abs, change) < tol && return x
+    end
+    error("no steady operating point found for fuel flow and health $θ")
+end
+
+"Outputs of the engine in SI units: shaft speed, P3, T3, EGT, power, rotor cooling flow."
+function outputs(m::EngineModel, x::AbstractVector, θ::AbstractVector)
     u = m.buf[1]
     u[m.keep] .= x
     u[m.iphi] = 0.0
-    m.pset!(m.p, θ)
-    y = m.obs(ProblemState(; u = u, p = m.p, t = 0.0))
+    set_inputs!(m, θ)
+    return m.obs(ProblemState(; u = u, p = m.p, t = 0.0))
+end
+
+"Sensor vector in log units: [N rpm, P3 bar, T3 K, EGT K, Pe MW, Wf kg/s]."
+function sensors(m::EngineModel, x::AbstractVector, θ::AbstractVector)
+    y = outputs(m, x, θ)
     return [y[1] * 60 / 2pi, y[2] / 1e5, y[3], y[4], y[5] / 1e6, θ[1]]
 end
 
@@ -87,12 +129,33 @@ function sigma_points(μ, P, γ)
     χ
 end
 
+"""
+Measurement update of the state estimate (μ, P) with reading y, for the measurement function hmeas and noise
+covariance R. Returns the new mean and covariance, the innovation and its normalized square.
+"""
+function ukf_update(μ, P, y, hmeas, R)
+    n = length(μ)
+    γ = sqrt(n)                                    # α = 1, κ = 0  (λ = 0)
+    Wm = [0.0; fill(1 / (2n), 2n)]
+    Wc = [2.0; fill(1 / (2n), 2n)]
+    χ = sigma_points(μ, P, γ)
+    Υ = reduce(hcat, (hmeas(χ[:, i]) for i in axes(χ, 2)))
+    ŷ = Υ * Wm
+    Dx = χ .- μ; Dy = Υ .- ŷ
+    S = Dy * Diagonal(Wc) * Dy' + R
+    C = Dx * Diagonal(Wc) * Dy'
+    K = C / S
+    r = y - ŷ
+    P = P - K * S * K'
+    return μ + K * r, (P + P') / 2, r, r' * (S \ r)
+end
+
 function run_ukf(m::EngineModel, df::DataFrame;
                  σ_h = 2.0e-4,         # health random walk per step (1 s)
-                 σ_wf = 0.006,         # fuel-flow random walk per step [kg/s]
+                 σ_wf = 0.03,          # fuel-flow random walk per step [kg/s]
                  σ_x_rel = 2.0e-4,     # engine-state process noise (relative)
                  σ_h0 = 0.01,          # prior health uncertainty
-                 R_diag = [0.5, 0.03, 1.0, 2.0, 0.1, 0.0135] .^ 2)
+                 R_diag = [0.5, 0.03, 1.0, 2.0, 0.5, 0.066] .^ 2)
     nxr = length(m.keep)
     n = nxr + 5
     ny = 6
@@ -100,12 +163,13 @@ function run_ukf(m::EngineModel, df::DataFrame;
 
     # Initial engine state: settle the nominal model at the initially measured fuel flow
     Wf0 = mean(df.Wf_kgs[1:10])
+    m.igv[] = df.IGV_deg[1]
     x0 = m.u_nom[m.keep]
     x0 = propagate!(m, x0, [Wf0, 1.0, 1.0, 1.0, 1.0], 60.0)
     z0 = [x0; Wf0; 1.0; 1.0; 1.0; 1.0]
     s = abs.(z0)                                   # scaling
     μ = z0 ./ s
-    P = Diagonal([fill(1e-3, nxr); 0.02 / s[nxr + 1]; fill(σ_h0, 4)] .^ 2) |> Matrix
+    P = Diagonal([fill(1e-3, nxr); 0.1 / s[nxr + 1]; fill(σ_h0, 4)] .^ 2) |> Matrix
     Q = Diagonal([fill(σ_x_rel, nxr); σ_wf / s[nxr + 1]; fill(σ_h, 4)] .^ 2) |> Matrix
     R = Diagonal(R_diag) |> Matrix
 
@@ -122,6 +186,7 @@ function run_ukf(m::EngineModel, df::DataFrame;
     zhat = zeros(N, n); zstd = zeros(N, n); innov = zeros(N, ny); nis = zeros(N)
 
     for k in 1:N
+        m.igv[] = df.IGV_deg[k]
         if k > 1                                   # ---- predict
             χ = sigma_points(μ, P, γ)
             χp = similar(χ)
@@ -133,22 +198,10 @@ function run_ukf(m::EngineModel, df::DataFrame;
             P = D * Diagonal(Wc) * D' + Q
         end
         # ---- update
-        χ = sigma_points(μ, P, γ)
-        Υ = reduce(hcat, (hmeas(χ[:, i]) for i in axes(χ, 2)))
-        ŷ = Υ * Wm
-        Dx = χ .- μ; Dy = Υ .- ŷ
-        S = Dy * Diagonal(Wc) * Dy' + R
-        C = Dx * Diagonal(Wc) * Dy'
-        K = C / S
-        r = Ymeas[k, :] - ŷ
-        μ = μ + K * r
-        P = P - K * S * K'
-        P = (P + P') / 2
+        μ, P, innov[k, :], nis[k] = ukf_update(μ, P, Ymeas[k, :], hmeas, R)
         μ[nxr+2:end] .= clamp.(μ[nxr+2:end], 0.8, 1.2)
         zhat[k, :] = unscale(μ)
         zstd[k, :] = sqrt.(max.(diag(P), 0.0)) .* s
-        innov[k, :] = r
-        nis[k] = r' * (S \ r)
     end
     return (; t = df.t_s, zhat, zstd, innov, nis, nxr)
 end
@@ -229,28 +282,36 @@ function report(dg)
     println("==============================================================\n")
 end
 
-function plot_results(est, df, dg; file)
-    t = est.t
-    H = est.zhat[:, est.nxr+2:end]; Hs = est.zstd[:, est.nxr+2:end]
-    lbl = ["hcf", "hce", "htf", "hte"]
-    ps = Any[]
-    for i in 1:4
-        p = Plots.plot(t, 100 .* (H[:, i] .- 1); ribbon = 200 .* Hs[:, i], label = lbl[i] * " est ±2σ",
-                       ylabel = "Δ %", lw = 1.5, fillalpha = 0.25, title = HEALTH_NAMES[i], titlefontsize = 9)
-        Plots.hline!(p, [0.0]; color = :black, ls = :dot, label = "")
-        push!(ps, p)
+# What `scripts/generate_sensor_data.jl` put into the default log: the turbine wears from 1430 s to 1790 s. Only the
+# figure uses it.
+injected_change(t) = clamp((t - 1430) / 360, 0, 1) .* (0.0, 0.0, 2.0, -2.5)
+
+"Figure of the estimate; `truth(t)` gives the injected change of the four factors in percent, or is `nothing`"
+function plot_results(est, df; file, truth = nothing)
+    blue, ink, muted = "#257de0", "#191919", "#666666"
+    t, n = est.t ./ 60, est.nxr + 1
+    # The Dyad distribution of Plots draws with Plotly: one legend for the whole figure, and PNG files of 700 by 500.
+    style = (; grid = :y, gridcolor = muted, gridalpha = 0.15, foreground_color_axis = muted, foreground_color_text = muted,
+        titlefontcolor = ink, titlefontsize = 9, titlelocation = :left, tickfontsize = 7, guidefontsize = 7, guidefontcolor = muted,
+        legend = (0.2, 0.81), legendfontsize = 7, foreground_color_legend = nothing, background_color_legend = nothing)
+    titles = ("Compressor flow capacity [%]", "Compressor efficiency [%]", "Turbine flow capacity [%]", "Turbine efficiency [%]")
+    health = map(enumerate(titles)) do (i, title)
+        named(label) = i == 1 ? label : ""
+        p = Plots.plot(t, 100 .* (est.zhat[:, n + i] .- 1); ribbon = 200 .* est.zstd[:, n + i], color = blue, lw = 2,
+            fillalpha = 0.2, label = named("Estimate, ±2 standard deviations"), title, ylims = (-3.5, 3.5), style...)
+        truth === nothing || Plots.plot!(p, t, [truth(x)[i] for x in est.t]; color = ink, lw = 1.5, ls = :dash, label = named("Injected"))
+        p
     end
-    p5 = Plots.plot(t, df.Pe_MW; label = "MW meas", ylabel = "MW", alpha = 0.6, title = "Load", titlefontsize = 9)
-    Plots.plot!(p5, t, df.Pset_MW; label = "setpoint", lw = 2)
-    p6 = Plots.plot(t, est.innov[:, 4]; label = "EGT innovation", ylabel = "K", alpha = 0.6,
-                    title = "EGT innovation (meas − predicted)", titlefontsize = 9)
-    pl = Plots.plot(ps..., p5, p6; layout = (3, 2), size = (1200, 900), xlabel = "time [s]",
-                    plot_title = "UKF gas-path health — " * dg.scores[1][1], plot_titlefontsize = 11)
+    measured(y, title) = Plots.plot(t, y; color = blue, lw = 0.8, label = "", title, xlabel = "Time [min]", style...)
+    pl = Plots.plot(health..., measured(df.Pe_MW, "Measured power [MW]"), measured(df.EGT_K .- 273.15, "Measured exhaust temperature [°C]");
+        layout = (3, 2), size = (700, 500), top_margin = 4Plots.mm)
     Plots.savefig(pl, file)
     return pl
 end
 
-function main(; datafile = joinpath(@__DIR__, "..", "data", "gt_field_sensor_data.csv"),
+const DEFAULT_LOG = joinpath(@__DIR__, "..", "data", "gt_field_sensor_data.csv")
+
+function main(; datafile = DEFAULT_LOG, truth = datafile == DEFAULT_LOG ? injected_change : nothing,
                 outdir = joinpath(@__DIR__, "..", "results"), plot = true, kwargs...)
     mkpath(outdir)
     df = CSV.read(datafile, DataFrame)
@@ -265,7 +326,7 @@ function main(; datafile = joinpath(@__DIR__, "..", "data", "gt_field_sensor_dat
         htf_std = est.zstd[:, est.nxr+4], hte_std = est.zstd[:, est.nxr+5],
         Wf_est = est.zhat[:, est.nxr+1], NIS = est.nis)
     CSV.write(joinpath(outdir, "gt_health_estimates.csv"), out)
-    plot && plot_results(est, df, dg; file = joinpath(outdir, "gt_health_estimates.html"))
+    plot && plot_results(est, df; truth, file = joinpath(outdir, "gt_health_estimates.png"))
     return (; est, dg, df, m)
 end
 

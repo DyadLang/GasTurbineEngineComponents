@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000">
+  <defs>
+    <linearGradient id="c" x1="0" x2="0" y1="0" y2="1">
+      <stop offset="0" stop-color="#3f5f86"/>
+      <stop offset="0.45" stop-color="#cfe0f2"/>
+      <stop offset="1" stop-color="#3f5f86"/>
+    </linearGradient>
+    <linearGradient id="t" x1="0" x2="0" y1="0" y2="1">
+      <stop offset="0" stop-color="#8a3b12"/>
+      <stop offset="0.45" stop-color="#f6d2b8"/>
+      <stop offset="1" stop-color="#8a3b12"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="984" height="984" rx="40" fill="#f7f9fb" stroke="#2c3e50" stroke-width="16"/>
+  <path d="M80 640h700" stroke="#555" stroke-width="26"/>
+  <path d="M80 450 300 530v220L80 830z" fill="url(#c)" stroke="#1f3550" stroke-width="12" stroke-linejoin="round"/>
+  <rect x="410" y="440" width="160" height="110" rx="30" fill="#e9d4c6" stroke="#4a2c1d" stroke-width="12"/>
+  <path d="M460 530 680 450v380L460 750z" fill="url(#t)" stroke="#5a2309" stroke-width="12" stroke-linejoin="round"/>
+  <circle cx="830" cy="640" r="110" fill="#e4ecd8" stroke="#3d5a1e" stroke-width="12"/>
+  <text x="830" y="680" font-family="Arial, Helvetica, sans-serif" font-size="120" font-weight="bold" fill="#3d5a1e" text-anchor="middle">G</text>
+  <circle cx="180" cy="190" r="70" fill="#ffd34d" stroke="#b8860b" stroke-width="12"/>
+  <text x="180" y="340" font-family="Arial, Helvetica, sans-serif" font-size="60" font-weight="bold" fill="#2c3e50" text-anchor="middle">ISO</text>
+  <path d="M690 190h70" stroke="#00007f" stroke-width="12"/>
+  <text x="850" y="220" font-family="Arial, Helvetica, sans-serif" font-size="90" font-weight="bold" fill="#8a3b12" text-anchor="middle">MAX</text>
+  <rect x="330" y="80" width="340" height="220" fill="#fff" stroke="#84bfed" stroke-width="12"/>
+  <text x="500" y="230" font-family="Arial, Helvetica, sans-serif" font-size="120" font-weight="bold" fill="#5757db" text-anchor="middle">PI</text>
+  <path d="M500 300v120" stroke="#00007f" stroke-width="12"/>
+  <path d="m500 440-30-50h60z" fill="#00007f"/>
+  <text x="500" y="950" font-family="Arial, Helvetica, sans-serif" font-size="80" font-weight="bold" fill="#2c3e50" text-anchor="middle">BASE LOAD</text>
+</svg>
