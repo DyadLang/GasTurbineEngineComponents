@@ -23,6 +23,7 @@ let api = isdefined(BlockComponents, :__dyad_constructor_api) ? BlockComponents.
 end
 import DyadData
 import DyadInterface
+import DyadModelOptimizer
 import RotationalComponents
 let api = isdefined(RotationalComponents, :__dyad_constructor_api) ? RotationalComponents.__dyad_constructor_api : 1
   api == 2 || error("RotationalComponents was generated with Dyad constructor API version $api, but GasTurbineEngineComponents requires version 2 (the `__overrides` dict override channel). Regenerate RotationalComponents with the same Dyad compiler that generated GasTurbineEngineComponents.")
@@ -207,17 +208,31 @@ end
 
 include("AmbientSink_definition.jl")
 include("Ambient_definition.jl")
+include("BaseLoadCapability_definition.jl")
+include("BaseLoadUnit_definition.jl")
+include("BaselineFit_definition.jl")
 include("Combustor_definition.jl")
 include("Compressor_definition.jl")
+include("ConstantLoadPlant_definition.jl")
+include("ControlledUnit_definition.jl")
+include("CoolingBleed_definition.jl")
 include("EstimatorModel_definition.jl")
 include("FieldRun_definition.jl")
+include("FouledCompressorAtEqualLoad_definition.jl")
 include("GasPort_definition.jl")
 include("GasSensor_definition.jl")
 include("GasTurbineCore_definition.jl")
 include("GasTurbinePlant_definition.jl")
+include("GasTurbineUnit_definition.jl")
+include("HealthEstimate_definition.jl")
+include("HotDayAtBaseLoad_definition.jl")
+include("HotDayAtEqualLoad_definition.jl")
 include("LoadDispatch_definition.jl")
+include("LoggedUnit_definition.jl")
+include("LoggedWeek_definition.jl")
 include("Plenum_definition.jl")
 include("PressureLoss_definition.jl")
+include("ScheduledUnit_definition.jl")
 include("ServiceCondition_definition.jl")
 include("SyncGenerator_definition.jl")
 include("TestCompressorRigTransient_definition.jl")
@@ -227,3 +242,6 @@ include("TestCoreOpenLoop_definition.jl")
 include("TestHotSectionRigTransient_definition.jl")
 include("TestHotSectionRig_definition.jl")
 include("Turbine_definition.jl")
+include("UnitController_definition.jl")
+include("UnitWeek_definition.jl")
+include("Weather_definition.jl")

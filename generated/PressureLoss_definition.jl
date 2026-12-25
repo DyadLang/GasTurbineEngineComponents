@@ -5,28 +5,28 @@
 
 
 @doc Markdown.doc"""
-   PressureLoss(; name, W_nom, dp_nom, rho_nom, cp, R_gas, delta, __overrides)
+   PressureLoss(; name, W_nom, dp_nom, p_nom, T_nom, far, delta, __overrides)
 
 Quadratic pressure loss (duct, liner, stack), isenthalpic.
-W = W_nom * sqrt(rho_up/rho_nom) * regsqrt(dp/dp_nom)
+W = W_nom * sqrt(rho_up/rho_nom) * regsqrt(dp/dp_nom), with rho_nom the density at p_nom and T_nom
 
 ## Parameters:
 
 | Name         | Description                         | Units  |   Default value |
 | ------------ | ----------------------------------- | ------ | --------------- |
-| `W_nom`         |                          | kg/s  |   130.0 |
-| `dp_nom`         |                          | Pa  |   60795.0 |
-| `rho_nom`         |                          | kg/m3  |   7.79 |
-| `cp`         |                          | J/(kg.K)  |   1004.5 |
-| `R_gas`         |                          | J/(kg.K)  |   287.05 |
+| `W_nom`         |                          | kg/s  |   492.0 |
+| `dp_nom`         |                          | Pa  |   72954.0 |
+| `p_nom`         | Upstream pressure and temperature at the nominal flow                         | Pa  |   1.82385e6 |
+| `T_nom`         |                          | K  |   695.538 |
+| `far`         | Fuel-air ratio of the gas (0 = air)                         | --  |   0.0 |
 | `delta`         | Regularization width (normalized dp)                         | --  |   1.0e-3 |
 
 ## Connectors
 
- * `port_a` - Gas-path port for a calorically perfect ideal gas, staggered-grid formulation.
+ * `port_a` - Gas-path port for an ideal gas, staggered-grid formulation.
 Pressure and temperature are set by volumes (or boundaries); mass and enthalpy flow
 are set by flow elements. Flow variables are positive when entering the component. ([`GasPort`](@ref))
- * `port_b` - Gas-path port for a calorically perfect ideal gas, staggered-grid formulation.
+ * `port_b` - Gas-path port for an ideal gas, staggered-grid formulation.
 Pressure and temperature are set by volumes (or boundaries); mass and enthalpy flow
 are set by flow elements. Flow variables are positive when entering the component. ([`GasPort`](@ref))
 
@@ -37,10 +37,10 @@ are set by flow elements. Flow variables are positive when entering the componen
 | `W`         |                          | kg/s  |
 | `dp`         |                          | Pa  |
 | `x`         |                          | --  |
+| `p_up`         |                          | Pa  |
 | `T_up`         |                          | K  |
-| `rho_up`         |                          | kg/m3  |
 """
-@component function PressureLoss(; name = nothing, var"W_nom"=Float64(130.0), var"dp_nom"=Float64(60795.0), var"rho_nom"=7.79, var"cp"=1004.5, var"R_gas"=287.05, var"delta"=0.001, __overrides = Dict{String, Any}())
+@component function PressureLoss(; name = nothing, var"W_nom"=Float64(492.0), var"dp_nom"=Float64(72954.0), var"p_nom"=Float64(1823850.0), var"T_nom"=695.538, var"far"=Float64(0.0), var"delta"=0.001, __overrides = Dict{String, Any}())
   isnothing(name) && throw(ArgumentError("""
     The `name` keyword must be provided. Please consider using the `@named` macro,
     like so:
@@ -61,9 +61,9 @@ are set by flow elements. Flow variables are positive when entering the componen
   ### Keyword argument overrides
   haskey(__overrides, "W_nom") && (W_nom = pop!(__overrides, "W_nom"))
   haskey(__overrides, "dp_nom") && (dp_nom = pop!(__overrides, "dp_nom"))
-  haskey(__overrides, "rho_nom") && (rho_nom = pop!(__overrides, "rho_nom"))
-  haskey(__overrides, "cp") && (cp = pop!(__overrides, "cp"))
-  haskey(__overrides, "R_gas") && (R_gas = pop!(__overrides, "R_gas"))
+  haskey(__overrides, "p_nom") && (p_nom = pop!(__overrides, "p_nom"))
+  haskey(__overrides, "T_nom") && (T_nom = pop!(__overrides, "T_nom"))
+  haskey(__overrides, "far") && (far = pop!(__overrides, "far"))
   haskey(__overrides, "delta") && (delta = pop!(__overrides, "delta"))
 
   ### Structural Parameters (functions)
@@ -85,15 +85,15 @@ are set by flow elements. Flow variables are positive when entering the componen
   __local__dp_nom = dp_nom
   append!(__params, @parameters (dp_nom::Real))
   __dyad_seed_parameter!(__initial_conditions, __bindings, dp_nom, __local__dp_nom)
-  __local__rho_nom = rho_nom
-  append!(__params, @parameters (rho_nom::Real), [bounds = (0, Inf)])
-  __dyad_seed_parameter!(__initial_conditions, __bindings, rho_nom, __local__rho_nom)
-  __local__cp = cp
-  append!(__params, @parameters (cp::Real))
-  __dyad_seed_parameter!(__initial_conditions, __bindings, cp, __local__cp)
-  __local__R_gas = R_gas
-  append!(__params, @parameters (R_gas::Real))
-  __dyad_seed_parameter!(__initial_conditions, __bindings, R_gas, __local__R_gas)
+  __local__p_nom = p_nom
+  append!(__params, @parameters (p_nom::Real), [description = "Upstream pressure and temperature at the nominal flow"])
+  __dyad_seed_parameter!(__initial_conditions, __bindings, p_nom, __local__p_nom)
+  __local__T_nom = T_nom
+  append!(__params, @parameters (T_nom::Real), [bounds = (0, Inf)])
+  __dyad_seed_parameter!(__initial_conditions, __bindings, T_nom, __local__T_nom)
+  __local__far = far
+  append!(__params, @parameters (far::Real), [description = "Fuel-air ratio of the gas (0 = air)"])
+  __dyad_seed_parameter!(__initial_conditions, __bindings, far, __local__far)
   __local__delta = delta
   append!(__params, @parameters (delta::Real), [description = "Regularization width (normalized dp)"])
   __dyad_seed_parameter!(__initial_conditions, __bindings, delta, __local__delta)
@@ -106,8 +106,8 @@ are set by flow elements. Flow variables are positive when entering the componen
   append!(__vars, @variables (W(t)::Real))
   append!(__vars, @variables (dp(t)::Real))
   append!(__vars, @variables (x(t)::Real))
+  append!(__vars, @variables (p_up(t)::Real))
   append!(__vars, @variables (T_up(t)::Real))
-  append!(__vars, @variables (rho_up(t)::Real))
 
   ### Variables (assignments)
   __ovr_W = pop!(__overrides, "W", nothing); isnothing(__ovr_W) || push!(__eqs, W ~ __ovr_W)
@@ -119,12 +119,12 @@ are set by flow elements. Flow variables are positive when entering the componen
   __ovr_x = pop!(__overrides, "x", nothing); isnothing(__ovr_x) || push!(__eqs, x ~ __ovr_x)
   __ovr_x__initial = pop!(__overrides, "x.initial", nothing); isnothing(__ovr_x__initial) || (__initial_conditions[x] = __ovr_x__initial)
   __ovr_x__guess = pop!(__overrides, "x.guess", nothing)
+  __ovr_p_up = pop!(__overrides, "p_up", nothing); isnothing(__ovr_p_up) || push!(__eqs, p_up ~ __ovr_p_up)
+  __ovr_p_up__initial = pop!(__overrides, "p_up.initial", nothing); isnothing(__ovr_p_up__initial) || (__initial_conditions[p_up] = __ovr_p_up__initial)
+  __ovr_p_up__guess = pop!(__overrides, "p_up.guess", nothing)
   __ovr_T_up = pop!(__overrides, "T_up", nothing); isnothing(__ovr_T_up) || push!(__eqs, T_up ~ __ovr_T_up)
   __ovr_T_up__initial = pop!(__overrides, "T_up.initial", nothing); isnothing(__ovr_T_up__initial) || (__initial_conditions[T_up] = __ovr_T_up__initial)
   __ovr_T_up__guess = pop!(__overrides, "T_up.guess", nothing)
-  __ovr_rho_up = pop!(__overrides, "rho_up", nothing); isnothing(__ovr_rho_up) || push!(__eqs, rho_up ~ __ovr_rho_up)
-  __ovr_rho_up__initial = pop!(__overrides, "rho_up.initial", nothing); isnothing(__ovr_rho_up__initial) || (__initial_conditions[rho_up] = __ovr_rho_up__initial)
-  __ovr_rho_up__guess = pop!(__overrides, "rho_up.guess", nothing)
 
   ### Constants
   __constants = Any[]
@@ -140,8 +140,8 @@ are set by flow elements. Flow variables are positive when entering the componen
   isnothing(__ovr_W__guess) || (__guesses[W] = __ovr_W__guess)
   isnothing(__ovr_dp__guess) || (__guesses[dp] = __ovr_dp__guess)
   isnothing(__ovr_x__guess) || (__guesses[x] = __ovr_x__guess)
+  isnothing(__ovr_p_up__guess) || (__guesses[p_up] = __ovr_p_up__guess)
   isnothing(__ovr_T_up__guess) || (__guesses[T_up] = __ovr_T_up__guess)
-  isnothing(__ovr_rho_up__guess) || (__guesses[rho_up] = __ovr_rho_up__guess)
 
   ### Initialization Equations
 
@@ -151,13 +151,13 @@ are set by flow elements. Flow variables are positive when entering the componen
   ### Equations
   push!(__eqs, dp ~ port_a.p - port_b.p)
   push!(__eqs, x ~ dp / dp_nom)
+  push!(__eqs, p_up ~ ifelse(dp >= 0, port_a.p, port_b.p))
   push!(__eqs, T_up ~ ifelse(dp >= 0, port_a.T, port_b.T))
-  push!(__eqs, rho_up ~ ifelse(dp >= 0, port_a.p, port_b.p) / (R_gas * T_up))
-  push!(__eqs, W ~ W_nom * sqrt(rho_up / rho_nom) * x / (x ^ 2 + delta ^ 2) ^ 0.25)
+  push!(__eqs, W ~ W_nom * sqrt(p_up / p_nom * T_nom / T_up) * x / (x ^ 2 + delta ^ 2) ^ 0.25)
   push!(__eqs, port_a.m_flow ~ W)
   push!(__eqs, port_b.m_flow ~ -W)
-  push!(__eqs, port_a.H_flow ~ W * cp * T_up)
-  push!(__eqs, port_b.H_flow ~ -(W * cp * T_up))
+  push!(__eqs, port_a.H_flow ~ W * GasTurbineEngineComponents.gas_h(T_up, far))
+  push!(__eqs, port_b.H_flow ~ -(W * GasTurbineEngineComponents.gas_h(T_up, far)))
 
   # Return completely constructed System
   return System(__eqs, ModelingToolkit.t_nounits, __vars, __params; systems=__systems, initial_conditions=__initial_conditions, guesses=__guesses, name, initialization_eqs=__initialization_eqs, bindings=__bindings, assertions=__assertions)
