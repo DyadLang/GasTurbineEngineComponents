@@ -143,27 +143,34 @@ fitted_sensors(log) = COOLING_FLOW_SENSOR in split(readline(log), ",") ? [LOG_SE
 sensor_data(log) = DyadTimeseries(file_uri(log); independent_var = "timestamp", dependent_vars = fitted_sensors(log))
 logged_unit(log) = LoggedUnit(; name = :LoggedUnit, log_file = file_uri(log))
 
+"""
+The factors of a calibration, its return code, and the misfit that is left in units of sensor noise. A fit that stops at
+the noise floor of the loss does not return `Success`, although it is as good as any. The misfit tells: about 1 to 1.5 is
+a good fit.
+"""
 function fitted(result, what)
-    if Symbol(result.r.retcode) !== :Success
-        # A fit that stops at the noise floor of the loss ends like this too. The residual tells them apart: about
-        # 1 to 1.5 is a good fit.
-        residual = result.r.original.objective / sqrt(length(result.r) * 168)
-        @warn "$what stopped early" result.r.retcode residual_in_sensor_noise = round(residual; digits = 2)
-    end
-    return Tuple(Float64.(collect(result.r)))
+    misfit = result.r.original.objective / sqrt(length(result.r) * 168)
+    retcode = string(Symbol(result.r.retcode))
+    retcode == "Success" || @warn "$what stopped early" retcode misfit = round(misfit; digits = 2)
+    return (; factors = Tuple(Float64.(collect(result.r))), retcode, misfit)
 end
 
-"The baseline factors of a unit from the log of a week when it was clean: five with a cooling flow reading, else four"
-function fit_baseline(log)
+"Calibration of the baseline on the log of a week when the unit was clean: five factors with a cooling flow reading, else four"
+function calibrate_baseline(log)
     analysis = length(fitted_sensors(log)) == 5 ? BaselineFitWithSeals : BaselineFit
     return fitted(analysis(; model = logged_unit(log), data = sensor_data(log)), "BaselineFit of $log")
 end
 
-"The health factors of a unit from a recent log, given its baseline: five with a cooling flow reading, else four"
-function estimate_health(log, baseline)
+"Calibration of the health on a recent log, given the baseline: five factors with a cooling flow reading, else four"
+function calibrate_health(log, baseline)
     analysis = length(fitted_sensors(log)) == 5 ? HealthEstimateWithSeals : HealthEstimate
     return fitted(analysis(; model = logged_unit(log), data = sensor_data(log), factors("b", baseline)...), "HealthEstimate of $log")
 end
+
+"The baseline factors alone"
+fit_baseline(log) = calibrate_baseline(log).factors
+"The health factors alone"
+estimate_health(log, baseline) = calibrate_health(log, baseline).factors
 
 "Output [W] and heat rate [kJ/kWh] of a unit at base load on an ISO day"
 function capability(baseline, health)
@@ -192,16 +199,17 @@ end
     assess(unit, folder)
 
 Fit the baseline of a unit, estimate its health and project its losses, all from the two logs
-`<name>_clean.csv` and `<name>_recent.csv` in `folder`. Pass `baseline` to reuse an earlier fit.
+`<name>_clean.csv` and `<name>_recent.csv` in `folder`. Pass the `baseline_fit` of an earlier result to reuse it.
 """
-function assess(unit::FleetUnit, folder; baseline = nothing)
+function assess(unit::FleetUnit, folder; baseline_fit = nothing)
     clean, recent = joinpath.(folder, unit.name .* ("_clean.csv", "_recent.csv"))
     calibration_s = @elapsed begin
-        baseline = baseline === nothing ? fit_baseline(clean) : baseline
-        health = estimate_health(recent, baseline)
+        baseline_fit = baseline_fit === nothing ? calibrate_baseline(clean) : baseline_fit
+        health_fit = calibrate_health(recent, baseline_fit.factors)
     end
+    baseline, health = baseline_fit.factors, health_fit.factors
     loss = projected_loss(baseline, health)
-    return (; unit.name, baseline, health, loss.MW, loss.heat_rate_pct, EGT = mean_exhaust_temperature(recent), calibration_s)
+    return (; unit.name, baseline, health, baseline_fit, health_fit, loss.MW, loss.heat_rate_pct, EGT = mean_exhaust_temperature(recent), calibration_s)
 end
 
 "Write the logs of both weeks of a unit into `folder`"

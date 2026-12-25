@@ -2,9 +2,9 @@ include("../scripts/fleet_demo.jl")
 
 @testset "Fleet of 10" begin
     demo = fleet_demo(; outdir = mktempdir())
-    show(stdout, demo.before; allrows = true, allcols = true)
+    show(stdout, rounded(demo.before); allrows = true, allcols = true)
     println("\n\nAfter fouling the compressor of ", demo.fouled)
-    show(stdout, demo.after; allrows = true, allcols = true)
+    show(stdout, rounded(demo.after); allrows = true, allcols = true)
     println("\n\nLargest error of a health factor: ", largest_error(demo.fleet_after, demo.results_after), " percentage points")
 
     # Every injected fault is recovered within 0.5 percentage points: fouling, erosion, both, and none.
@@ -12,6 +12,7 @@ include("../scripts/fleet_demo.jl")
     @test length(kinds) == 4
     @test largest_error(demo.fleet, demo.results) < 0.5
     @test largest_error(demo.fleet_after, demo.results_after) < 0.5
+    @test largest_misfit(demo.results_after) < 2
 
     # The healthy unit that was fouled climbs into the top 3 by the model, and exhaust temperature does not show it.
     row(table) = only(eachrow(table[table.unit .== demo.fouled, :]))

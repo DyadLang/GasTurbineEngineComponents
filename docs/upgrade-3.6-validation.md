@@ -48,7 +48,8 @@ Linux:
 ## Analyses added later
 
 Measured on Linux with the same rule, for the 250 MW engine. The reference is again Rodas5P at 1e-10. Times are
-for the solver alone; `UnitWeek` is compared at its 168 hourly records.
+for the solver alone, except for `UnitWeek`. That row is what `scripts/compare_solvers.jl` prints: the largest relative
+error of any state at the 168 hourly records, and the time of the whole analysis with building the model.
 
 | Analysis | `Auto` error | `AutoImplicit` error | `Auto` / `AutoImplicit` time | Declared |
 |---|---:|---:|---:|---|
@@ -56,10 +57,11 @@ for the solver alone; `UnitWeek` is compared at its 168 hourly records.
 | `FouledCompressorAtEqualLoad` | 2.5e-7 | 2.7e-7 | 0.086 / 0.091 s | `AutoImplicit()` |
 | `HotDayAtBaseLoad` | 2.6e-6 | 1.4e-6 | 0.064 / 0.068 s | `AutoImplicit()` |
 | `BaseLoadCapability` | 2.0e-8 | 1.7e-7 | 0.013 / 0.013 s | `Auto()` |
-| `UnitWeek` | 7.3e-8 | 8.6e-8 | 3.73 / 3.58 s | default |
+| `UnitWeek` | 2.4e-7 | 3.8e-7 | 5.0 / 5.2 s | default |
 
 The schedule of `UnitWeek` bends at every hour, where the records are taken. The analysis declares these times as `tstops`.
-Without them a record is interpolated across the bend, and the errors are 1.3e-5 and 8.4e-4.
+Without them a record is interpolated across the bend, and the largest error is about 2e-3 with either solver. The exact
+value depends on where the steps fall.
 
 `LoggedWeek` and the calibrations solve steady operating points, which are algebraic: with a step at every hourly record
 `Auto`, `AutoImplicit` and `Rodas5P` take the same 531 steps and all agree with the reference to 1.8e-9. They declare

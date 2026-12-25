@@ -105,7 +105,8 @@ Errors are in percentage points. The target was 0.5.
 Four sensors are just enough for four factors, so it matters that no mix of factors leaves all of them unchanged.
 `health_uncertainty` in `src/fleet.jl` checks this without a fit, from how much each factor moves each reading over the
 week. The noise alone gives standard errors of 0.08 and 0.04 points for the compressor (flow, efficiency), 0.08 and 0.03
-for the turbine. Most of the errors in the table come from the difference in map shape, not from noise.
+for the turbine. This check was made for the example unit only. It takes the baseline as known and leaves out the
+difference in map shape, which causes most of the errors in the table.
 
 The data does not come from the model that is fitted. It comes from the dynamic engine under its own
 controller, with noise of 0.25 % on pressure and temperatures and 0.5 % on power and fuel flow, and
@@ -116,13 +117,14 @@ vanes, the cooling flows and the pressure losses are known exactly. A real unit 
 
 Some fits end with a warning and the return code `Infeasible`. The simulated week is accurate to about 0.02
 standard deviations of the sensors, so close to the minimum the loss is not smooth and the last line search can
-fail. The factors are good all the same: other starting points give the same ones to 0.01 percentage points. The
-warning prints the remaining misfit in units of sensor noise; 1 to 1.5 is a good fit.
+fail. The factors are good all the same: other starting points and repeated runs give the same ones to about 0.05
+percentage points, so the last digits in these tables can differ from run to run. The warning prints the remaining misfit
+in units of sensor noise, and the ranking tables have it for every fit; 1 to 1.5 is a good fit.
 
 ## Which unit to repair first
 
 ```sh
-julia +dyad-3.6.0 --project=scripts scripts/fleet_demo.jl
+julia +dyad-3.6.0 --project=scripts scripts/fleet_demo.jl 2    # 2 worker processes
 ```
 
 This draws ten units with a fixed seed: three healthy, seven fouled, eroded or both. It writes two
@@ -149,7 +151,7 @@ GT-01 was eighth before it was fouled. Its exhaust got 35 K hotter and still rea
 the ten, because its week was cold; a list sorted by exhaust temperature sends the crew to a
 healthy unit, GT-02, long before GT-01.
 
-The largest error of any health factor in this fleet is 0.34 percentage points. That is not a guarantee
+The largest error of any health factor in this fleet is 0.35 percentage points. That is not a guarantee
 for every fleet: in three others (seeds 3, 4 and 11, taken without a rule) 1 of the 120 factors missed
 the target of 0.5, with an error of 0.55 in the turbine flow of a unit that was both fouled and eroded.
 The likely cause is the difference in map shape, which the four factors cannot follow.
@@ -167,8 +169,9 @@ machine. After that, one unit takes about 10 s to calibrate (both fits, one core
 julia +dyad-3.6.0 --project=scripts scripts/fleet_scaling.jl 4    # 4 worker processes
 ```
 
-Fifty units with the same seed, 15 healthy and 35 degraded, go through the same two calibrations in parallel. The ten
-with the largest projected loss at full output on a 15 °C day:
+Fifty units, 15 healthy and 35 degraded, go through the same two calibrations in parallel. They are drawn with the seed
+of the fleet of ten; no other seed was tried for fifty. The ten with the largest projected loss at full output on a
+15 °C day, where "true loss" again leaves out the difference in map shape:
 
 | Rank | Unit | Lost power | True loss | True rank | Heat rate | Rank by exhaust temperature |
 |---:|---|---:|---:|---:|---:|---:|
@@ -191,22 +194,29 @@ list has four of the ten worst in its top ten. All fifty units are in
 One of the 200 health factors misses the target of 0.5 percentage points: the turbine flow of GT-23, a healthy unit,
 comes out 0.55 to 0.57 low, depending on where the last line search stops. More than half of that is the shape error
 of its turbine map, which the four factors cannot follow: simulated again without the shape error, the same unit is
-0.22 low. The typical (root mean square) error is 0.17 points for the flow capacities and 0.07 for the efficiencies.
+0.22 low. The typical (root mean square) error is 0.16 to 0.17 points for the flow capacities and 0.06 to 0.07 for the
+efficiencies.
+
+In the run behind the table, 6 of the 100 fits ended with `Infeasible`, all of them health estimates of healthy units.
+Their misfit is no larger than that of the others: every fit ended between 1.1 and 1.4 times the sensor noise. The table
+has the return code and the misfit of every fit.
 
 ![Time to estimate 1, 10, 50 and 500 units](./docs/images/fleet_scaling.png)
 
 | Units | Wall-clock time | Work per unit | Speed-up |
 |---:|---:|---:|---:|
-| 1 | 11 s | 10.2 s | 1 |
+| 1 | 11 s | 10.2 s | 0.9 |
 | 10 | 39 s | 10.8 s | 2.7 |
 | 50 | 141 s | 10.3 s | 3.6 |
 | 500 | 25 min | 11.5 s | 3.8 |
 
 "Work per unit" is the time of the two calibrations in one process, and the speed-up is all the work divided by the
-wall-clock time. This was measured on 4 worker processes with one thread each, limited to 8 cores of a busy 80-core
-Arm server; a second run gave the same times within 6 %. The clock starts when every process has estimated one unit,
-because the first one is nearly all compilation: with a warm precompile cache that took 6 minutes, without it more.
-Simulating the logs is not included either: 1000 weeks took 22 minutes.
+wall-clock time. The clock also covers the projected loss, so a single unit comes out below 1. This was measured on 4
+worker processes with one thread each, limited to 8 cores of a busy 80-core Arm server; a second run gave the same
+times within 6 %, and a third, with more other work on the machine, took 26, 48 and 161 s for 1, 10 and 50 units. The
+clock starts when every process has estimated one unit, because the first one is nearly all compilation: with a warm
+precompile cache that took 6 minutes, without it more. Simulating the logs is not included either: 1000 weeks took 22
+minutes.
 
 Time grows in proportion to the number of units, because no unit depends on another. More processes are the way to go
 faster; each takes 3 to 5 GB of memory. In the fleet of 500, 4 units have a factor that misses the target of 0.5
@@ -296,6 +306,7 @@ julia +dyad-3.6.0 --project=. -e "using Pkg; Pkg.test()"
 The test groups listed in `test/runtests.jl` are independent, so one can be run alone with
 `Pkg.test(test_args = ["rigs"])`. `estimation`, `fleet`, `fleet50`, `seal_wear` and `tracking` take longest.
 `fleet50` starts two worker processes, which take 3 to 5 GB of memory each, and took 50 minutes on a busy machine.
+All groups together took 63 minutes, with the packages precompiled.
 
 ## Maps and data sources
 

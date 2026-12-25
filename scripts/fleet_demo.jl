@@ -41,21 +41,28 @@ end
 assess_fleet(fleet, folder) = pmap(unit -> GT.assess(unit, folder), fleet)
 write_fleet_logs(fleet, folder) = pmap(unit -> GT.write_logs(unit, folder), fleet)
 
+"One row per unit, worst first: estimated and true losses and factors, and how well the two calibrations fit"
 function ranking_table(fleet, results)
     by_loss, by_exhaust = GT.rank_by_loss(results), GT.rank_by_exhaust(results)
-    percent(x) = round(100 * (x - 1); digits = 2)
+    percent(x) = 100 * (x - 1)
     rows = map(zip(fleet, results)) do (unit, r)
         truth = GT.projected_loss(unit.baseline, unit.health)
         (; rank = findfirst(==(r.name), by_loss), unit = r.name,
-            loss_MW = round(r.MW; digits = 1), true_loss_MW = round(truth.MW; digits = 1),
-            heat_rate_pct = round(r.heat_rate_pct; digits = 1), true_heat_rate_pct = round(truth.heat_rate_pct; digits = 1),
+            loss_MW = r.MW, true_loss_MW = truth.MW, r.heat_rate_pct, true_heat_rate_pct = truth.heat_rate_pct,
             NamedTuple{(:comp_flow, :comp_eff, :turb_flow, :turb_eff)}(percent.(r.health))...,
             NamedTuple{(:true_comp_flow, :true_comp_eff, :true_turb_flow, :true_turb_eff)}(percent.(unit.health))...,
-            exhaust_degC = round(r.EGT; digits = 1), exhaust_rank = findfirst(==(r.name), by_exhaust),
-            calibration_s = round(r.calibration_s; digits = 1))
+            exhaust_degC = r.EGT, exhaust_rank = findfirst(==(r.name), by_exhaust), r.calibration_s,
+            baseline_fit = r.baseline_fit.retcode, baseline_misfit = r.baseline_fit.misfit,
+            health_fit = r.health_fit.retcode, health_misfit = r.health_fit.misfit)
     end
     return sort!(DataFrame(rows), :rank)
 end
+
+"The table with two decimals, to print or save"
+rounded(table) = mapcols(column -> eltype(column) <: AbstractFloat ? round.(column; digits = 2) : column, table)
+
+"The largest misfit of any calibration, in units of sensor noise"
+largest_misfit(results) = maximum(max(r.baseline_fit.misfit, r.health_fit.misfit) for r in results)
 
 largest_error(fleet, results) = maximum(maximum(abs, 100 .* (r.health .- u.health)) for (u, r) in zip(fleet, results))
 
@@ -72,22 +79,22 @@ function fleet_demo(; folder = mktempdir(), outdir = joinpath(@__DIR__, "..", "r
     fleet_after, results_after = copy(fleet), copy(results)
     fleet_after[k] = GT.with_health(fleet[k], FOULING)
     # Only this unit is estimated again, on one of the workers, with the baseline it already has.
-    results_after[k] = remotecall_fetch(first(workers()), fleet_after[k], folder, results[k].baseline) do unit, folder, baseline
+    results_after[k] = remotecall_fetch(first(workers()), fleet_after[k], folder, results[k].baseline_fit) do unit, folder, baseline_fit
         GT.write_logs(unit, folder; weeks = (:recent,))
-        GT.assess(unit, folder; baseline)
+        GT.assess(unit, folder; baseline_fit)
     end
     after = ranking_table(fleet_after, results_after)
 
     mkpath(outdir)
-    CSV.write(joinpath(outdir, "fleet10_ranking.csv"), before)
-    CSV.write(joinpath(outdir, "fleet10_ranking_fouled.csv"), after)
+    CSV.write(joinpath(outdir, "fleet10_ranking.csv"), rounded(before))
+    CSV.write(joinpath(outdir, "fleet10_ranking_fouled.csv"), rounded(after))
     return (; fleet, results, before, fleet_after, results_after, after, fouled = fleet[k].name)
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__
     demo = fleet_demo()
     shown = [:rank, :unit, :loss_MW, :true_loss_MW, :heat_rate_pct, :exhaust_degC, :exhaust_rank]
-    println("Before"); show(stdout, demo.before[:, shown]; allrows = true, allcols = true)
-    println("\n\nAfter fouling the compressor of ", demo.fouled); show(stdout, demo.after[:, shown]; allrows = true, allcols = true)
+    println("Before"); show(stdout, rounded(demo.before[:, shown]); allrows = true, allcols = true)
+    println("\n\nAfter fouling the compressor of ", demo.fouled); show(stdout, rounded(demo.after[:, shown]); allrows = true, allcols = true)
     @printf("\n\nLargest error of a health factor: %.2f percentage points\n", largest_error(demo.fleet_after, demo.results_after))
 end
