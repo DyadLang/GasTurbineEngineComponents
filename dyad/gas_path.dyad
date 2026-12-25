@@ -269,7 +269,7 @@ Corrected flow and efficiency relative to design are looked up at corrected spee
 Wc = fc * W_des * f_igv * flow_map(Nc, x) and eta = fe * eta_des * (eff_map(Nc, x) - k_eta*igv^2).
 Closing the vanes by igv degrees scales the flow by f_igv = 1 - k_igv*igv and moves the speed line
 to lower pressure ratio by the same factor: PR_m = 1 + (PR - 1)/f_igv. The vane effect is a design
-assumption; the public map has no usable vane data.
+assumption; the public map has the same values for both of its vane settings at design speed.
 Health inputs fc (flow capacity) and fe (efficiency) are 1.0 when healthy.
 """
 component Compressor

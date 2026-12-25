@@ -198,3 +198,66 @@ end
 rank_by_loss(results) = [r.name for r in sort(results; by = r -> r.MW, rev = true)]
 "Unit names ordered by mean measured exhaust temperature, hottest first"
 rank_by_exhaust(results) = [r.name for r in sort(results; by = r -> r.EGT, rev = true)]
+
+"A copy of a log with one column multiplied by `factor`, or left out when `factor` is `nothing`"
+function edit_log(path, log, column, factor)
+    rows = split.(readlines(log), ",")
+    k = findfirst(==(column), rows[1])
+    if factor === nothing
+        foreach(row -> deleteat!(row, k), rows)
+    else
+        foreach(row -> row[k] = string(parse(Float64, row[k]) * factor), rows[2:end])
+    end
+    write(path, join(join.(rows, ","), "\n") * "\n")
+    return path
+end
+
+"Every sensor of the fit at every record of a log, simulated with the given factors, in units of sensor noise"
+function simulate_log(log, baseline, health, sensors)
+    model = LoggedUnit(; name = :LoggedUnit, log_file = file_uri(log), factors("b", baseline)..., factors("h", health)...)
+    result = LoggedWeek(; model)
+    sol = rebuild_sol(result)
+    length(sol.t) == countlines(log) || error("The simulation of $log stopped early: $(sol.retcode)")
+    m = symbolic_container(result).unit
+    # The simulation starts one hour before the first record.
+    return reduce(hcat, [sol[getproperty(m, Symbol(name))][2:end] for name in sensors])
+end
+
+"""
+    health_uncertainty(log, baseline, health; sensors, n_factors)
+
+Standard error, in percentage points, of the first `n_factors` health factors when they are fitted to one week of
+`sensors`. It says whether the readings can tell the factors apart, without a fit: a large value means that some
+mix of the factors leaves every sensor almost unchanged.
+
+The effect of each factor comes from two simulations of the week. The error covers the noise of the sensors and of
+the measured fuel flow, which disturbs all sensors at once.
+"""
+function health_uncertainty(log, baseline, health; sensors = LOG_SENSORS, n_factors = length(sensors))
+    health = collect(Float64, health)
+    simulate(h, file = log) = simulate_log(file, baseline, h, sensors)
+    effects = map(1:n_factors) do k
+        step = 0.005
+        up, down = copy(health), copy(health)
+        up[k] += step
+        down[k] -= step
+        (simulate(up) .- simulate(down)) ./ 2step
+    end
+    reference = simulate(health)
+    fuel = mktempdir() do dir
+        more = edit_log(joinpath(dir, "more_fuel.csv"), log, "Wf", 1.002)
+        (simulate(health, more) .- reference) ./ 0.002 .* SENSOR_NOISE.Wf
+    end
+    # z_* is in units of the noise at the design reading, the noise is relative to the reading.
+    noise = [SENSOR_NOISE[Symbol(name)] for name in sensors]
+    information, scatter = zeros(n_factors, n_factors), zeros(n_factors, n_factors)
+    for k in axes(reference, 1)
+        J = reduce(hcat, [effect[k, :] for effect in effects])
+        covariance = [fuel[k, i] * fuel[k, j] + (i == j) * (noise[i] * reference[k, i])^2 for i in eachindex(noise), j in eachindex(noise)]
+        information += J' * J
+        scatter += J' * covariance * J
+    end
+    gain = inv(information)
+    covariance = gain * scatter * gain
+    return [100 * sqrt(covariance[i, i]) for i in 1:n_factors]
+end

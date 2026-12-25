@@ -6,7 +6,7 @@
 
 using DyadInterface
 using DyadInterface: AbstractTransientAnalysisSpec, TransientAnalysisSpec
-@component function UnitWeek__System(; name = nothing, var"alg"=ODEAlg.Auto(), var"start"=0, var"stop"=604800.0, var"abstol"=1e-7, var"reltol"=1e-7, var"saveat"=3600.0, var"dtmax"=0, var"dt"=0, var"tstops"=[], var"automatic_discontinuity_detection"=false, var"optimize"=OptimizationLevel.Aggressive(), var"progress"=true, var"respecialize"=false, var"specialization"=SpecializationLevel.Despecialize(), var"verbose"=DEVerbosity.Standard(), var"log_file"="", var"maxiters"=0, var"inline_linear_sccs"=true, __overrides = Dict{String, Any}())
+@component function UnitWeek__System(; name = nothing, var"alg"=ODEAlg.AutoImplicit(), var"start"=0, var"stop"=604800.0, var"abstol"=1e-7, var"reltol"=1e-7, var"saveat"=3600.0, var"dtmax"=0, var"dt"=0, var"tstops"=3600.0:3600.0:604800.0, var"automatic_discontinuity_detection"=false, var"optimize"=OptimizationLevel.Aggressive(), var"progress"=true, var"respecialize"=false, var"specialization"=SpecializationLevel.Despecialize(), var"verbose"=DEVerbosity.Standard(), var"log_file"="", var"maxiters"=0, var"inline_linear_sccs"=true, __overrides = Dict{String, Any}())
   isnothing(name) && throw(ArgumentError("""
     The `name` keyword must be provided. Please consider using the `@named` macro,
     like so:
@@ -149,7 +149,7 @@ export UnitWeek__System
   name::Symbol = :UnitWeek
   __overrides::Dict{SymbolicT, SymbolicT} = Dict{SymbolicT, SymbolicT}()
   # ODE solver. `Euler`, `BS3` and `RK4` take fixed steps of size `dt`; the others adapt the step size to meet `abstol` and `reltol`.
-  var"alg"::ODEAlg.Type = ODEAlg.Auto()
+  var"alg"::ODEAlg.Type = ODEAlg.AutoImplicit()
   # Start time of the simulation.
   var"start"::Float64 = 0
   # End time of the simulation.
@@ -165,7 +165,7 @@ export UnitWeek__System
   # Step size. It sets a fixed time step only with the fixed time step solvers (`Euler`, `BS3`, `RK4`), which require it to be positive. With the adaptive solvers it is just the initial step size, and `0` lets the solver choose it.
   var"dt"::Float64 = 0
   # Times the solver must step to exactly, such as the times of known discontinuities or events.
-  var"tstops"::Array{Float64, 1} = []
+  var"tstops"::Array{Float64, 1} = 3600.0:3600.0:604800.0
   # Turn the conditions in `if` expressions into discrete variables updated at their zero crossings, so the solver steps exactly to each switch instead of across it.
   var"automatic_discontinuity_detection"::Bool = false
   # How much the generated model code is optimized.
