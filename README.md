@@ -198,8 +198,9 @@ of its turbine map, which the four factors cannot follow: simulated again withou
 efficiencies.
 
 In the run behind the table, 6 of the 100 fits ended with `Infeasible`, all of them health estimates of healthy units.
-Their misfit is no larger than that of the others: every fit ended between 1.1 and 1.4 times the sensor noise. The table
-has the return code and the misfit of every fit.
+Which fits do so changes from run to run, and it can be a baseline or a degraded unit too. Their misfit is no larger than
+that of the others: every fit ended between 1.1 and 1.4 times the sensor noise. The table has the return code and the
+misfit of every fit.
 
 ![Time to estimate 1, 10, 50 and 500 units](./docs/images/fleet_scaling.png)
 
@@ -243,6 +244,10 @@ source for how common such a meter is. It only helps on an engine where the leak
 that leaks past a seal inside the engine would not show.
 
 For the example unit with worn seals:
+
+```sh
+julia +dyad-3.6.0 --project=scripts scripts/estimate_unit.jl assets/logs/example_seals_clean.csv assets/logs/example_seals_recent.csv
+```
 
 | | Injected | Error with the flow meter | Error of the four-factor fit without it |
 |---|---:|---:|---:|
@@ -291,7 +296,7 @@ minute for all 4368 readings.
 The estimate is 2 MW too low, mostly because of the difference in map shape: the same unit without it gives 36.9 MW.
 
 Other units can do worse. The same wear was run three times with other noise and another baseline, and with the shape
-error of all four maps at its largest. The turbine flow capacity was then up to 0.38, 0.54 and 0.68 points off, above the
+error of all four maps at its largest. These runs are not in the repository. The turbine flow capacity was then up to 0.38, 0.54 and 0.68 points off, above the
 0.5 points aimed for in two of the three. The other factors stayed within 0.45. Without the shape error, the same three
 units stayed within 0.17 points for the first four factors and 0.36 for the cooling flow.
 
@@ -303,6 +308,17 @@ averages the noise over a few days. A sudden change would take that long to show
 trails a little behind. That matters most for the cooling flow, which wears fastest. For the unit above and the three
 others, its largest error was 0.28 to 0.39 points with these settings, 0.47 to 0.62 with half the drift and 0.18 to 0.31
 with twice the drift. The other four factors changed by 0.07 points at most.
+
+Three limits showed in further runs, which are not in the repository either:
+
+- Seals that wear faster are followed less closely. At 1.7 points a week instead of 1.2, the cooling flow was up to 0.59
+  points off for one unit and 0.44 for another, and at 2.1 points a week up to 0.52.
+- A sudden change also shows up in the wrong factor. After a compressor wash that gave back 2.5 points of flow capacity,
+  the mean of that week was 0.77 points off for the compressor flow and 0.79 for the turbine flow. The turbine flow took
+  two more weeks to come back within 0.5 points.
+- A factor that does not change can still seem to. On a unit where only the seals wore, the estimated compressor flow
+  moved from −0.2 to +0.2 points over the half year. The likely cause is the map shape again: with the seasons, the
+  engine runs at other points of its maps than in the week of the baseline.
 
 Tracking is a script around the declared engine model, not a declared analysis.
 
