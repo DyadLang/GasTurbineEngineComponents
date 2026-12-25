@@ -4,7 +4,8 @@
 
 A gas turbine at a power plant wears out slowly, and the wear is hard to see because the
 readings move every time the load does. This demo models a 250 MW single-shaft gas turbine
-and uses the same model to measure the wear of a unit from a week of hourly readings.
+and uses the same model to measure the wear of a unit from a week of hourly readings. It ranks
+a fleet of ten by lost power, and finds a fouled compressor that exhaust temperature alone misses.
 
 A second estimator watches one unit during an hour of changing load, and works out from six noisy
 sensors what went wrong, how badly and when:
@@ -103,6 +104,43 @@ with maps whose shape is slightly different. The estimator treats each hourly re
 operating point, which holds because the engine settles within a minute. Weather and vane position
 are logged without noise.
 
+## Which unit to repair first
+
+```sh
+julia +dyad-3.6.0 --project=scripts scripts/fleet_demo.jl
+```
+
+This draws ten units with a fixed seed: three healthy, seven fouled, eroded or both. It writes two
+weeks of logs for each, runs `BaselineFit` and `HealthEstimate` on them, and ranks the units by the
+power they have lost against their own clean state, at full output on a 15 °C day. Then it fouls
+the compressor of GT-01, a healthy unit (−5 % flow, −2 % efficiency), and estimates that unit again.
+
+| Rank | Unit | Lost power | Injected | Heat rate | Mean exhaust temperature | Rank by exhaust temperature |
+|---:|---|---:|---:|---:|---:|---:|
+| 1 | GT-08 | 22.5 MW | 23.1 MW | +4.5 % | 552 °C | 5 |
+| **2** | **GT-01, just fouled** | **19.9 MW** | **19.4 MW** | **+2.4 %** | **532 °C** | **10** |
+| 3 | GT-05 | 16.4 MW | 16.3 MW | +2.3 % | 603 °C | 1 |
+| 4 | GT-03 | 13.3 MW | 13.3 MW | +3.4 % | 568 °C | 3 |
+| 5 | GT-10 | 12.0 MW | 10.8 MW | +3.2 % | 541 °C | 8 |
+| 6 | GT-09 | 10.2 MW | 10.3 MW | +3.2 % | 595 °C | 2 |
+| 7 | GT-07 | 8.6 MW | 8.8 MW | +1.1 % | 548 °C | 7 |
+| 8 | GT-06 | 7.7 MW | 7.9 MW | +1.0 % | 535 °C | 9 |
+| 9 | GT-04, healthy | −0.1 MW | 0 | 0.0 % | 551 °C | 6 |
+| 10 | GT-02, healthy | −0.1 MW | 0 | −0.1 % | 564 °C | 4 |
+
+GT-01 was eighth before it was fouled. Its exhaust got 35 K hotter and still reads the coolest of
+the ten, because its week was cold; a list sorted by exhaust temperature sends the crew to a
+healthy unit, GT-02, long before GT-01. The largest error of any health factor in the fleet is
+0.35 percentage points.
+
+The scenario was chosen to show this. The fouled unit is the healthy one with the coldest week, and
+the seed is the first for which that unit really is among the worst three. Both choices use only
+the injected faults, never the estimates.
+
+The first run takes about 15 minutes, of which about 10 are compilation. After that, one unit takes
+about 8 s to calibrate (both fits, one core) and 15 s to simulate its two weeks of data. The tables
+go to `results/`.
+
 ## Finding the fault while it happens
 
 `scripts/gt_fault_estimator.jl` is an unscented Kalman filter whose process model is the
@@ -122,7 +160,7 @@ mismatch between the two, and the filter is told the true noise levels.
 
 ## What is not here yet
 
-- The fleet: many units, run in parallel and ranked.
+- A larger fleet, estimated in parallel.
 - Seal wear as a fifth kind of damage.
 - Following the health of one unit over months.
 
@@ -133,7 +171,7 @@ julia +dyad-3.6.0 --project=. -e "using Pkg; Pkg.test()"
 ```
 
 The test groups listed in `test/runtests.jl` are independent, so one can be run alone with
-`Pkg.test(test_args = ["rigs"])`. `estimation` takes longest, about 10 minutes.
+`Pkg.test(test_args = ["rigs"])`. `estimation` and `fleet` take longest, about 10 minutes each.
 
 ## Maps and data sources
 
@@ -152,8 +190,8 @@ constant flow and efficiency outside the ends of the public speed lines.
 
 ## Sensor logs
 
-All sensor data is synthetic. `assets/logs` is written by `scripts/generate_example_logs.jl`;
-the code is in `src/fleet.jl`. `data/gt_field_sensor_data.csv` is written by
+All sensor data is synthetic. `assets/logs` is written by `scripts/generate_example_logs.jl`, and the
+fleet logs by `scripts/fleet_demo.jl`; the code is in `src/fleet.jl`. `data/gt_field_sensor_data.csv` is written by
 `scripts/generate_sensor_data.jl` from `FieldRun` plus random noise with a fixed seed. The
 engine parameters are design choices for the demo and do not describe a real product.
 
