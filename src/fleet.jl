@@ -14,8 +14,8 @@ const FACTORS = (:cf, :ce, :tf, :te, :sl)
 const FACTOR_LABELS = ["compressor flow capacity", "compressor efficiency", "turbine flow capacity", "turbine efficiency", "rotor cooling flow (seals)"]
 const LOG_SENSORS = ["z_P3", "z_T3", "z_EGT", "z_Pe"]
 const COOLING_FLOW_SENSOR = "z_Wc"
-# Scale of the logged exhaust temperature, `s_EGT` in GasTurbineUnit [K]
-const EXHAUST_SCALE = 2.2185
+# What the logged signals are divided by, `s_*` in GasTurbineUnit [Pa, K, K, W, kg/s]
+const SENSOR_SCALE = (z_P3 = 4559.6, z_T3 = 1.7388, z_EGT = 2.2185, z_Pe = 1.25e6, z_Wc = 0.54)
 const HEALTHY = (1.0, 1.0, 1.0, 1.0)
 
 # Relative standard deviation of each logged quantity. Ambient conditions and vane position are logged as they are.
@@ -148,23 +148,24 @@ The factors of a calibration, its return code, and the misfit that is left in un
 the noise floor of the loss does not return `Success`, although it is as good as any. The misfit tells: about 1 to 1.5 is
 a good fit.
 """
-function fitted(result, what)
-    misfit = result.r.original.objective / sqrt(length(result.r) * 168)
+function fitted(result, what, log)
+    readings = length(fitted_sensors(log)) * (countlines(log) - 1)
+    misfit = result.r.original.objective / sqrt(readings)
     retcode = string(Symbol(result.r.retcode))
-    retcode == "Success" || @warn "$what stopped early" retcode misfit = round(misfit; digits = 2)
+    retcode == "Success" || @warn "$what of $log stopped early" retcode misfit = round(misfit; digits = 2)
     return (; factors = Tuple(Float64.(collect(result.r))), retcode, misfit)
 end
 
 "Calibration of the baseline on the log of a week when the unit was clean: five factors with a cooling flow reading, else four"
 function calibrate_baseline(log)
     analysis = length(fitted_sensors(log)) == 5 ? BaselineFitWithSeals : BaselineFit
-    return fitted(analysis(; model = logged_unit(log), data = sensor_data(log)), "BaselineFit of $log")
+    return fitted(analysis(; model = logged_unit(log), data = sensor_data(log)), "BaselineFit", log)
 end
 
 "Calibration of the health on a recent log, given the baseline: five factors with a cooling flow reading, else four"
 function calibrate_health(log, baseline)
     analysis = length(fitted_sensors(log)) == 5 ? HealthEstimateWithSeals : HealthEstimate
-    return fitted(analysis(; model = logged_unit(log), data = sensor_data(log), factors("b", baseline)...), "HealthEstimate of $log")
+    return fitted(analysis(; model = logged_unit(log), data = sensor_data(log), factors("b", baseline)...), "HealthEstimate", log)
 end
 
 "The baseline factors alone"
@@ -192,7 +193,7 @@ function mean_exhaust_temperature(log)
     lines = readlines(log)
     column = findfirst(==("z_EGT"), split(first(lines), ","))
     readings = [parse(Float64, split(line, ",")[column]) for line in lines[2:end]]
-    return sum(readings) / length(readings) * EXHAUST_SCALE - 273.15
+    return sum(readings) / length(readings) * SENSOR_SCALE.z_EGT - 273.15
 end
 
 """

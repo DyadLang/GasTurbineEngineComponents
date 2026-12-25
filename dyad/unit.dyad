@@ -24,25 +24,25 @@ component GasTurbineUnit
   "Ambient temperature [K]"
   T_amb = RealInput() {"Dyad": {"placement": {"icon": {"iconName": "input", "x1": -100, "y1": 810, "x2": 0, "y2": 910}, "diagram": {"x1": 0, "y1": 800, "x2": 100, "y2": 900}}}}
   "Compressor discharge pressure [Pa]"
-  y_P3 = RealOutput() {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 50, "x2": 1100, "y2": 150}, "diagram": {"x1": 1000, "y1": 300, "x2": 1100, "y2": 400}}}}
+  y_P3 = RealOutput() {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 50, "x2": 1100, "y2": 130}, "diagram": {"x1": 1000, "y1": 300, "x2": 1100, "y2": 400}}}}
   "Compressor discharge temperature [K]"
-  y_T3 = RealOutput() {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 160, "x2": 1100, "y2": 260}, "diagram": {"x1": 1000, "y1": 400, "x2": 1100, "y2": 500}}}}
+  y_T3 = RealOutput() {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 140, "x2": 1100, "y2": 220}, "diagram": {"x1": 1000, "y1": 400, "x2": 1100, "y2": 500}}}}
   "Exhaust gas temperature [K]"
-  y_EGT = RealOutput() {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 270, "x2": 1100, "y2": 370}, "diagram": {"x1": 1000, "y1": 500, "x2": 1100, "y2": 600}}}}
+  y_EGT = RealOutput() {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 230, "x2": 1100, "y2": 310}, "diagram": {"x1": 1000, "y1": 500, "x2": 1100, "y2": 600}}}}
   "Electrical power [W]"
-  y_Pe = RealOutput() {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 380, "x2": 1100, "y2": 480}, "diagram": {"x1": 1000, "y1": 600, "x2": 1100, "y2": 700}}}}
+  y_Pe = RealOutput() {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 320, "x2": 1100, "y2": 400}, "diagram": {"x1": 1000, "y1": 600, "x2": 1100, "y2": 700}}}}
   "Compressor discharge pressure divided by its noise"
-  z_P3 = RealOutput() {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 510, "x2": 1100, "y2": 610}, "diagram": {"x1": 1000, "y1": 850, "x2": 1100, "y2": 950}}}}
+  z_P3 = RealOutput() {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 530, "x2": 1100, "y2": 610}, "diagram": {"x1": 1000, "y1": 850, "x2": 1100, "y2": 950}}}}
   "Compressor discharge temperature divided by its noise"
-  z_T3 = RealOutput() {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 620, "x2": 1100, "y2": 720}, "diagram": {"x1": 1000, "y1": 950, "x2": 1100, "y2": 1050}}}}
+  z_T3 = RealOutput() {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 620, "x2": 1100, "y2": 700}, "diagram": {"x1": 1000, "y1": 950, "x2": 1100, "y2": 1050}}}}
   "Exhaust gas temperature divided by its noise"
-  z_EGT = RealOutput() {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 730, "x2": 1100, "y2": 830}, "diagram": {"x1": 1000, "y1": 1050, "x2": 1100, "y2": 1150}}}}
+  z_EGT = RealOutput() {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 710, "x2": 1100, "y2": 790}, "diagram": {"x1": 1000, "y1": 1050, "x2": 1100, "y2": 1150}}}}
   "Electrical power divided by its noise"
-  z_Pe = RealOutput() {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 840, "x2": 1100, "y2": 940}, "diagram": {"x1": 1000, "y1": 1150, "x2": 1100, "y2": 1250}}}}
+  z_Pe = RealOutput() {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 800, "x2": 1100, "y2": 880}, "diagram": {"x1": 1000, "y1": 1150, "x2": 1100, "y2": 1250}}}}
   "Rotor cooling air flow [kg/s]"
-  y_Wc = RealOutput() {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": -60, "x2": 1100, "y2": 40}, "diagram": {"x1": 1000, "y1": 700, "x2": 1100, "y2": 800}}}}
+  y_Wc = RealOutput() {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 410, "x2": 1100, "y2": 490}, "diagram": {"x1": 1000, "y1": 700, "x2": 1100, "y2": 800}}}}
   "Rotor cooling air flow divided by its noise"
-  z_Wc = RealOutput() {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 950, "x2": 1100, "y2": 1050}, "diagram": {"x1": 1000, "y1": 1250, "x2": 1100, "y2": 1350}}}}
+  z_Wc = RealOutput() {"Dyad": {"placement": {"icon": {"iconName": "output", "x1": 1000, "y1": 890, "x2": 1100, "y2": 970}, "diagram": {"x1": 1000, "y1": 1250, "x2": 1100, "y2": 1350}}}}
   "Baseline: compressor flow capacity, compressor efficiency, turbine flow capacity, turbine efficiency, rotor cooling flow"
   parameter b_cf::Real = 1.0
   parameter b_ce::Real = 1.0

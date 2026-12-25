@@ -151,7 +151,7 @@ GT-01 was eighth before it was fouled. Its exhaust got 35 K hotter and still rea
 the ten, because its week was cold; a list sorted by exhaust temperature sends the crew to a
 healthy unit, GT-02, long before GT-01.
 
-The largest error of any health factor in this fleet is 0.35 percentage points. That is not a guarantee
+The largest error of any health factor in this fleet is 0.34 percentage points. That is not a guarantee
 for every fleet: in three others (seeds 3, 4 and 11, taken without a rule) 1 of the 120 factors missed
 the target of 0.5, with an error of 0.55 in the turbine flow of a unit that was both fouled and eroded.
 The likely cause is the difference in map shape, which the four factors cannot follow.
@@ -238,8 +238,9 @@ would have at best:
 
 A week of changing load and weather does not help: 10 % more cooling flow gives almost the same readings as a turbine
 with 0.8 % more flow and 0.4 % less efficiency. So seal wear is only estimated for a unit that has one more sensor, a
-flow meter in the rotor cooling line with 1 % noise. That is an assumption of this demo. Cooling lines that run outside the
-casing have room for one, but we found no public source for how common they are.
+flow meter for the rotor cooling air with 1 % noise and no drift. That is an assumption of this demo, and we found no public
+source for how common such a meter is. It only helps on an engine where the leaking air passes through the metered line. Air
+that leaks past a seal inside the engine would not show.
 
 For the example unit with worn seals:
 
@@ -251,9 +252,17 @@ For the example unit with worn seals:
 | Turbine efficiency | −2.0 % | −0.11 | **−0.88** |
 | Rotor cooling flow | +20 % | +0.06 | not estimated |
 
+With the meter, seal wear is read almost directly from the measured flow; what the model adds is that the turbine is no
+longer blamed for it. The data and the estimator also share the same law for the cooling passage, which a real engine
+would not follow exactly.
+
 Without the meter the fit looks good and blames the turbine. The fleets above have no seal wear and no flow meter; on a
-real unit, "turbine erosion" from four sensors can also mean worn seals. That seals wear and leak more over time is
-described in [US patent 9593590](https://patents.google.com/patent/US9593590B2/en).
+real unit, "turbine erosion" from four sensors can also mean worn seals. That seals wear and then leak more is described in
+[US patent 9593590](https://patents.google.com/patent/US9593590B2/en), for a seal between a stator and the rotor inside the
+engine.
+
+Seal wear is the parameter `f_seal` of the engine, not an input like the other four factors. It is constant during one
+simulation, so `ServiceCondition` cannot make it grow. The next section uses a new value for each week.
 
 ## Following the wear of one unit
 
@@ -267,9 +276,19 @@ from "clean" and with the baseline from one week before:
 
 ![Estimated and injected health over 26 weeks](./docs/images/health_track.png)
 
+The band only covers the sensor noise and the expected drift, not the difference in map shape. That is why the injected
+value lies inside it for only 60, 97, 70, 64 and 84 % of the hours, in the order of the panels.
+
 The weekly means stay within 0.10 points for the compressor efficiency, 0.18 for the turbine
-efficiency, 0.3 for the two flow capacities and 0.39 for the cooling flow. In week 26 the unit has lost 35 MW at full
-output and burns 9.3 % more fuel per kWh. Once compiled, the filter takes about half a minute for all 4368 readings.
+efficiency, 0.3 for the two flow capacities and 0.39 for the cooling flow. Once compiled, the filter takes about half a
+minute for all 4368 readings.
+
+| Loss at full output in week 26 | Power | Fuel per kWh |
+|---|---:|---:|
+| From the estimated factors | 35.1 MW | +9.3 % |
+| From the injected factors | 37.1 MW | +9.9 % |
+
+The estimate is 2 MW too low, mostly because of the difference in map shape: the same unit without it gives 36.9 MW.
 
 Other units can do worse. The same wear was run three times with other noise and another baseline, and with the shape
 error of all four maps at its largest. The turbine flow capacity was then up to 0.38, 0.54 and 0.68 points off, above the
@@ -277,8 +296,15 @@ error of all four maps at its largest. The turbine flow capacity was then up to 
 units stayed within 0.17 points for the first four factors and 0.36 for the cooling flow.
 
 At one reading an hour the engine is always settled, so the filter solves for the steady state instead of stepping
-through the hour. How fast it reacts is a choice: it expects each factor to drift by 0.01 points an hour (0.04 for the
-cooling flow), which averages the noise over a few days. A sudden change would take that long to show.
+through the hour. It is told the true noise levels of the sensors.
+
+How fast it reacts is a choice: it expects each factor to drift by 0.01 points an hour (0.04 for the cooling flow), which
+averages the noise over a few days. A sudden change would take that long to show, and during steady wear the estimate
+trails a little behind. That matters most for the cooling flow, which wears fastest. For the unit above and the three
+others, its largest error was 0.28 to 0.39 points with these settings, 0.47 to 0.62 with half the drift and 0.18 to 0.31
+with twice the drift. The other four factors changed by 0.07 points at most.
+
+Tracking is a script around the declared engine model, not a declared analysis.
 
 ## Finding the fault while it happens
 

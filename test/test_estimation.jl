@@ -21,9 +21,12 @@ import ModelingToolkit
             end
         end
     end
-    # The raw ranking turns logged exhaust temperatures back into kelvin with the scale of the sensor model.
-    defaults = ModelingToolkit.initial_conditions(GT.GasTurbineUnit(; name = :unit))
-    @test GT.EXHAUST_SCALE == only(ModelingToolkit.value(value) for (parameter, value) in defaults if endswith(string(parameter), "s_EGT"))
+    # The raw ranking and the filter turn logged signals back into physical units with the scales of the sensor model.
+    defaults = Dict(string(parameter) => ModelingToolkit.value(value) for (parameter, value) in ModelingToolkit.initial_conditions(GT.GasTurbineUnit(; name = :unit)))
+    for (sensor, scale) in pairs(GT.SENSOR_SCALE)
+        name = replace(string(sensor), "z_" => "s_")
+        @test scale == only(value for (parameter, value) in defaults if endswith(parameter, name))
+    end
 
     result = BaselineFit()
     @test Symbol(result.r.retcode) === :Success

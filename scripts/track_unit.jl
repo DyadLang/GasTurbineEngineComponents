@@ -42,7 +42,7 @@ function track_health(m::EngineModel, log::DataFrame, baseline;
                       σ_h0 = [0.01, 0.01, 0.01, 0.01, 0.05])
     noise = GT.SENSOR_NOISE
     y = Matrix(log[:, [:z_P3, :z_T3, :z_EGT, :z_Pe, :z_Wc]])
-    scale = [4559.6, 1.7388, 2.2185, 1.25e6, 0.54]       # s_* in GasTurbineUnit
+    scale = collect(GT.SENSOR_SCALE)
     b = collect(baseline)
     μ, P = [0.0; ones(5)], Matrix(Diagonal([noise.Wf; σ_h0] .^ 2))
     x = m.u_nom[m.keep]
@@ -99,6 +99,9 @@ function plot_track(run, file)
     return file
 end
 
+"Share of the hours in which the injected factor lies within two standard deviations of the estimate"
+coverage(run) = vec(mean(abs.(run.track.estimate .- repeat(run.truth; inner = (168, 1))) .<= 2 .* run.track.std; dims = 1))
+
 "Track the unit, print the result and write the table and the plot into `outdir`"
 function report_track(; outdir = joinpath(@__DIR__, "..", "results"))
     run = track_unit()
@@ -110,12 +113,16 @@ function report_track(; outdir = joinpath(@__DIR__, "..", "results"))
         table[!, "true_" * HEALTH_COLUMNS[i]] = round.(100 .* (run.truth[:, i] .- 1); digits = 2)
     end
     final = GT.projected_loss(run.baseline, Tuple(estimate[end, :]))
+    unit = unit_in_week(WEEKS)
+    true_final = GT.projected_loss(unit.baseline, unit.health)
     CSV.write(joinpath(outdir, "health_track.csv"), table)
     show(stdout, table[[1:4:WEEKS; WEEKS], :]; allcols = true)
     @printf("\n\nLargest error of a weekly mean [points]: %s\n", join(round.(vec(maximum(abs, run.error; dims = 1)); digits = 2), "  "))
+    @printf("Hours with the injected value inside the ±2 standard deviation band [%%]: %s\n", join(round.(Int, 100 .* coverage(run)), "  "))
     @printf("Projected loss in week %d: %.1f MW, heat rate %+.1f %%\n", WEEKS, final.MW, final.heat_rate_pct)
+    @printf("With the injected factors: %.1f MW, heat rate %+.1f %%\n", true_final.MW, true_final.heat_rate_pct)
     @printf("Mean normalized innovation squared: %.1f for 5 sensors. %d readings took %.0f s\n", mean(run.track.nis), length(run.track.nis), run.seconds)
-    return run
+    return (; run..., final, true_final)
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__

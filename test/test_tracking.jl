@@ -15,6 +15,8 @@ include("../scripts/track_unit.jl")
     @test size(run.track.estimate) == (168 * WEEKS, 5)
     @test all(<(0.5), largest)
     @test 4 < mean(run.track.nis) < 7
+    # The map shape error makes the estimate about 5 % low.
+    @test run.final.MW ≈ run.true_final.MW rtol = 0.1
     @test filesize(joinpath(outdir, "health_track.png")) > 10_000
     @test countlines(joinpath(outdir, "health_track.csv")) == WEEKS + 1
 end
