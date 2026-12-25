@@ -237,28 +237,36 @@ function report(dg)
     println("==============================================================\n")
 end
 
-function plot_results(est, df, dg; file)
-    t = est.t
-    H = est.zhat[:, est.nxr+2:end]; Hs = est.zstd[:, est.nxr+2:end]
-    lbl = ["hcf", "hce", "htf", "hte"]
-    ps = Any[]
-    for i in 1:4
-        p = Plots.plot(t, 100 .* (H[:, i] .- 1); ribbon = 200 .* Hs[:, i], label = lbl[i] * " est ±2σ",
-                       ylabel = "Δ %", lw = 1.5, fillalpha = 0.25, title = HEALTH_NAMES[i], titlefontsize = 9)
-        Plots.hline!(p, [0.0]; color = :black, ls = :dot, label = "")
-        push!(ps, p)
+# What `scripts/generate_sensor_data.jl` put into the default log: the turbine wears from 1430 s to 1790 s. Only the
+# figure uses it.
+injected_change(t) = clamp((t - 1430) / 360, 0, 1) .* (0.0, 0.0, 2.0, -2.5)
+
+"Figure of the estimate; `truth(t)` gives the injected change of the four factors in percent, or is `nothing`"
+function plot_results(est, df; file, truth = nothing)
+    blue, ink, muted = "#257de0", "#191919", "#666666"
+    t, n = est.t ./ 60, est.nxr + 1
+    # The Dyad distribution of Plots draws with Plotly: one legend for the whole figure, and PNG files of 700 by 500.
+    style = (; grid = :y, gridcolor = muted, gridalpha = 0.15, foreground_color_axis = muted, foreground_color_text = muted,
+        titlefontcolor = ink, titlefontsize = 9, titlelocation = :left, tickfontsize = 7, guidefontsize = 7, guidefontcolor = muted,
+        legend = (0.2, 0.81), legendfontsize = 7, foreground_color_legend = nothing, background_color_legend = nothing)
+    titles = ("Compressor flow capacity [%]", "Compressor efficiency [%]", "Turbine flow capacity [%]", "Turbine efficiency [%]")
+    health = map(enumerate(titles)) do (i, title)
+        named(label) = i == 1 ? label : ""
+        p = Plots.plot(t, 100 .* (est.zhat[:, n + i] .- 1); ribbon = 200 .* est.zstd[:, n + i], color = blue, lw = 2,
+            fillalpha = 0.2, label = named("Estimate, ±2 standard deviations"), title, ylims = (-3.5, 3.5), style...)
+        truth === nothing || Plots.plot!(p, t, [truth(x)[i] for x in est.t]; color = ink, lw = 1.5, ls = :dash, label = named("Injected"))
+        p
     end
-    p5 = Plots.plot(t, df.Pe_MW; label = "MW meas", ylabel = "MW", alpha = 0.6, title = "Load", titlefontsize = 9)
-    Plots.plot!(p5, t, df.Pset_MW; label = "setpoint", lw = 2)
-    p6 = Plots.plot(t, est.innov[:, 4]; label = "EGT innovation", ylabel = "K", alpha = 0.6,
-                    title = "EGT innovation (meas − predicted)", titlefontsize = 9)
-    pl = Plots.plot(ps..., p5, p6; layout = (3, 2), size = (1200, 900), xlabel = "time [s]",
-                    plot_title = "UKF gas-path health — " * dg.scores[1][1], plot_titlefontsize = 11)
+    measured(y, title) = Plots.plot(t, y; color = blue, lw = 0.8, label = "", title, xlabel = "Time [min]", style...)
+    pl = Plots.plot(health..., measured(df.Pe_MW, "Measured power [MW]"), measured(df.EGT_K .- 273.15, "Measured exhaust temperature [°C]");
+        layout = (3, 2), size = (700, 500), top_margin = 4Plots.mm)
     Plots.savefig(pl, file)
     return pl
 end
 
-function main(; datafile = joinpath(@__DIR__, "..", "data", "gt_field_sensor_data.csv"),
+const DEFAULT_LOG = joinpath(@__DIR__, "..", "data", "gt_field_sensor_data.csv")
+
+function main(; datafile = DEFAULT_LOG, truth = datafile == DEFAULT_LOG ? injected_change : nothing,
                 outdir = joinpath(@__DIR__, "..", "results"), plot = true, kwargs...)
     mkpath(outdir)
     df = CSV.read(datafile, DataFrame)
@@ -273,7 +281,7 @@ function main(; datafile = joinpath(@__DIR__, "..", "data", "gt_field_sensor_dat
         htf_std = est.zstd[:, est.nxr+4], hte_std = est.zstd[:, est.nxr+5],
         Wf_est = est.zhat[:, est.nxr+1], NIS = est.nis)
     CSV.write(joinpath(outdir, "gt_health_estimates.csv"), out)
-    plot && plot_results(est, df, dg; file = joinpath(outdir, "gt_health_estimates.html"))
+    plot && plot_results(est, df; truth, file = joinpath(outdir, "gt_health_estimates.png"))
     return (; est, dg, df, m)
 end
 

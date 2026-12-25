@@ -102,7 +102,13 @@ The data does not come from the model that is fitted. It comes from the dynamic 
 controller, with noise of 0.25 % on pressure and temperatures and 0.5 % on power and fuel flow, and
 with maps whose shape is slightly different. The estimator treats each hourly reading as a steady
 operating point, which holds because the engine settles within a minute. Weather and vane position
-are logged without noise.
+are logged without noise, and apart from the maps the two models are the same engine: the effect of the
+vanes, the cooling flows and the pressure losses are known exactly. A real unit would be harder.
+
+Some fits end with a warning and the return code `Infeasible`. The simulated week is accurate to about 0.02
+standard deviations of the sensors, so close to the minimum the loss is not smooth and the last line search can
+fail. The factors are good all the same: other starting points give the same ones to 0.01 percentage points. The
+warning prints the remaining misfit in units of sensor noise; 1 to 1.5 is a good fit.
 
 ## Which unit to repair first
 
@@ -115,9 +121,9 @@ weeks of logs for each, runs `BaselineFit` and `HealthEstimate` on them, and ran
 power they have lost against their own clean state, at full output on a 15 °C day. Then it fouls
 the compressor of GT-01, a healthy unit (−5 % flow, −2 % efficiency), and estimates that unit again.
 
-| Rank | Unit | Lost power | Injected | Heat rate | Mean exhaust temperature | Rank by exhaust temperature |
+| Rank | Unit | Lost power | True loss | Heat rate | Mean exhaust temperature | Rank by exhaust temperature |
 |---:|---|---:|---:|---:|---:|---:|
-| 1 | GT-08 | 22.5 MW | 23.1 MW | +4.5 % | 552 °C | 5 |
+| 1 | GT-08 | 22.6 MW | 23.1 MW | +4.5 % | 552 °C | 5 |
 | **2** | **GT-01, just fouled** | **19.9 MW** | **19.4 MW** | **+2.4 %** | **532 °C** | **10** |
 | 3 | GT-05 | 16.4 MW | 16.3 MW | +2.3 % | 603 °C | 1 |
 | 4 | GT-03 | 13.3 MW | 13.3 MW | +3.4 % | 568 °C | 3 |
@@ -128,14 +134,20 @@ the compressor of GT-01, a healthy unit (−5 % flow, −2 % efficiency), and es
 | 9 | GT-04, healthy | −0.1 MW | 0 | 0.0 % | 551 °C | 6 |
 | 10 | GT-02, healthy | −0.1 MW | 0 | −0.1 % | 564 °C | 4 |
 
+"True loss" is the model run with the injected factors. It leaves out the small difference in map shape.
+
 GT-01 was eighth before it was fouled. Its exhaust got 35 K hotter and still reads the coolest of
 the ten, because its week was cold; a list sorted by exhaust temperature sends the crew to a
-healthy unit, GT-02, long before GT-01. The largest error of any health factor in the fleet is
-0.35 percentage points.
+healthy unit, GT-02, long before GT-01.
+
+The largest error of any health factor in this fleet is 0.35 percentage points. That is not a guarantee
+for every fleet: in three others (seeds 3, 4 and 11, taken without a rule) 1 of the 120 factors missed
+the target of 0.5, with an error of 0.55 in the turbine flow of a unit that was both fouled and eroded.
+The likely cause is the difference in map shape, which the four factors cannot follow.
 
 The scenario was chosen to show this. The fouled unit is the healthy one with the coldest week, and
-the seed is the first for which that unit really is among the worst three. Both choices use only
-the injected faults, never the estimates.
+the seed is the only one of the first ten for which that unit really is among the worst three. Both
+choices use only the injected faults, never the estimates.
 
 The first run takes about 15 minutes, of which about 10 are compilation. After that, one unit takes
 about 8 s to calibrate (both fits, one core) and 15 s to simulate its two weeks of data. The tables
@@ -184,9 +196,10 @@ The test groups listed in `test/runtests.jl` are independent, so one can be run 
 Unmodified copies of the maps and their licence are in [`data/maps`](./data/maps). They describe
 generic aircraft engine cores. `scripts/build_maps.jl` turns them into lookup tables of flow and
 efficiency relative to the design point, and the model multiplies those by its own design values.
-Two things are design assumptions, because no public data was found for them: the effect of
-closing the inlet guide vanes (1 % less flow per degree and a small efficiency loss), and the
-constant flow and efficiency outside the ends of the public speed lines.
+Two things are design assumptions: the effect of closing the inlet guide vanes (1 % less flow per
+degree and a small efficiency loss), and the constant flow and efficiency outside the ends of the
+public speed lines. The compressor file does have blocks for two vane settings, but they are the same at
+design speed, so they do not say what the vanes do there; see [`data/maps/README.md`](./data/maps/README.md).
 
 ## Sensor logs
 

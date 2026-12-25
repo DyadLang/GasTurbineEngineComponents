@@ -14,3 +14,9 @@
 They are generic maps for aircraft engine cores. Here they are scaled to an industrial machine at
 pressure ratio 18 (compressor) and 16.7 (turbine), so they give a plausible shape and do not
 describe a real product. `scripts/build_maps.jl` turns them into the tables in `assets/maps`.
+
+`HPC.map` holds one block of tables per guide vane setting. The tables here use `alpha = 90`,
+while the file names `alphaMapDes = 0` as its design setting. The two are identical at design
+speed and above; below it, at 0.95 to 0.975 of corrected speed, they differ by 5 to 11 % in flow
+and 7 to 14 % in pressure ratio. A single-shaft machine at grid speed only gets there on hot
+days. The model has its own, assumed, vane effect and uses one block for all vane positions.

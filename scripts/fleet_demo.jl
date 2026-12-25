@@ -24,6 +24,20 @@ const GT = GasTurbineEngineComponents
 const SEED = 10
 const FOULING = (0.95, 0.98, 1.0, 1.0)
 
+coldest_healthy(fleet) = argmin(i -> GT.ishealthy(fleet[i]) ? fleet[i].T_recent : Inf, eachindex(fleet))
+
+"""
+How the seed was chosen: the true rank of the fouled unit, and by how many MW it is ahead of the fourth worst unit.
+Of the seeds 1 to 10 only 10 gives a rank of 3 or better: `[seed => true_rank_when_fouled(seed) for seed in 1:10]`.
+"""
+function true_rank_when_fouled(seed)
+    fleet = GT.make_fleet(3, 7; seed)
+    k = coldest_healthy(fleet)
+    fleet[k] = GT.with_health(fleet[k], FOULING)
+    loss = [GT.projected_loss(u.baseline, u.health).MW for u in fleet]
+    return (; rank = count(>=(loss[k]), loss), ahead_MW = loss[k] - sort(loss; rev = true)[4])
+end
+
 assess_fleet(fleet, folder) = pmap(unit -> GT.assess(unit, folder), fleet)
 write_fleet_logs(fleet, folder) = pmap(unit -> GT.write_logs(unit, folder), fleet)
 
@@ -54,7 +68,7 @@ function fleet_demo(; folder = mktempdir(), outdir = joinpath(@__DIR__, "..", "r
     @printf("Units assessed in %.0f s, including compilation\n", @elapsed results = assess_fleet(fleet, folder))
     before = ranking_table(fleet, results)
 
-    k = argmin(i -> GT.ishealthy(fleet[i]) ? fleet[i].T_recent : Inf, eachindex(fleet))
+    k = coldest_healthy(fleet)
     fleet_after, results_after = copy(fleet), copy(results)
     fleet_after[k] = GT.with_health(fleet[k], FOULING)
     # Only this unit is estimated again, on one of the workers, with the baseline it already has.

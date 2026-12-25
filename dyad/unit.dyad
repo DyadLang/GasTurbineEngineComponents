@@ -242,14 +242,14 @@ end
 
 "One week of a unit on its schedule: the source of the synthetic logs, one record per hour."
 analysis UnitWeek
-  extends TransientAnalysis(alg = ODEAlg.AutoImplicit(), stop = 604800.0, saveat = 3600.0, abstol = 1.0e-7, reltol = 1.0e-7)
+  extends TransientAnalysis(alg = ODEAlg.Auto(), stop = 604800.0, saveat = 3600.0, abstol = 1.0e-7, reltol = 1.0e-7)
   model = ScheduledUnit()
 relations
 end
 
 "Settled base load on an ISO day. The change against the same unit with health 1 is the projected loss."
 analysis BaseLoadCapability
-  extends TransientAnalysis(alg = ODEAlg.AutoImplicit(), stop = 600.0, abstol = 1.0e-8, reltol = 1.0e-8)
+  extends TransientAnalysis(alg = ODEAlg.Auto(), stop = 600.0, abstol = 1.0e-8, reltol = 1.0e-8)
   model = BaseLoadUnit()
 relations
 end

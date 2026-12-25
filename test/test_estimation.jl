@@ -1,4 +1,5 @@
 using CSV, DataFrames
+import ModelingToolkit
 
 # The example unit has a map mismatch (baseline and shape), sensor noise, and all four health factors changed.
 # Its logs come from the dynamic model; the analyses fit steady operating points.
@@ -7,12 +8,22 @@ using CSV, DataFrames
     logs = joinpath(@__DIR__, "..", "assets", "logs")
     points(estimate, truth) = 100 .* abs.(estimate .- truth)
 
+    # The committed logs are what the code writes, column by column. The simulation tolerance and the platform move the
+    # readings a little; 1e-3 is less than half the noise of the best sensor.
     mktempdir() do dir
-        GT.write_logs(unit, dir; weeks = (:clean,))
-        fresh, stored = (Matrix(CSV.read(joinpath(d, "example_clean.csv"), DataFrame)) for d in (dir, logs))
-        @test size(stored, 1) == 168
-        @test fresh ≈ stored rtol = 1e-5
+        GT.write_logs(unit, dir)
+        for week in ("clean", "recent")
+            fresh, stored = (CSV.read(joinpath(d, "example_$week.csv"), DataFrame) for d in (dir, logs))
+            @test nrow(stored) == 168 && names(stored) == names(fresh)
+            for column in names(stored)
+                scale = max(1.0, maximum(abs, stored[!, column]))          # closed vanes read 0 degrees
+                @test maximum(abs, fresh[!, column] .- stored[!, column]) < 1e-3 * scale
+            end
+        end
     end
+    # The raw ranking turns logged exhaust temperatures back into kelvin with the scale of the sensor model.
+    defaults = ModelingToolkit.initial_conditions(GT.GasTurbineUnit(; name = :unit))
+    @test GT.EXHAUST_SCALE == only(ModelingToolkit.value(value) for (parameter, value) in defaults if endswith(string(parameter), "s_EGT"))
 
     result = BaselineFit()
     @test Symbol(result.r.retcode) === :Success

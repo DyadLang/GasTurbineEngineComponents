@@ -18,6 +18,11 @@ using SciMLBase
     @test iso(m.core.comb.T) - 273.15 ≈ 1350.0 rtol = 0.02
     @test 600.0 < iso(m.y_EGT) - 273.15 < 620.0
     @test 0.15 < (iso(m.core.nozzle_bleed.W) + iso(m.core.rotor_bleed.W)) / iso(m.core.comp.W) < 0.20
+    # Energy balance of the whole engine, from its inlet to the exhaust duct. The target for the fuel flow is a
+    # calculated value; this ties it to the power and the exhaust temperature.
+    c = m.core
+    heat_in = iso(c.comp.port_a.H_flow) + iso(c.comb.Q_rel)
+    @test heat_in ≈ iso(c.gen.tau_e * c.gen.w) + iso(c.exhaust.port_a.H_flow) rtol = 1e-4
     # Hot day: exhaust temperature stays on its limit and power falls
     @test hot(m.y_EGT) ≈ hot(m.ctrl.EGT_lim) atol = 0.5
     @test hot(m.y_Pe) < 0.95 * iso(m.y_Pe)
