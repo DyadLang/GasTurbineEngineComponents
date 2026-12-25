@@ -5,7 +5,8 @@
 A gas turbine at a power plant wears out slowly, and the wear is hard to see because the
 readings move every time the load does. This demo models a 250 MW single-shaft gas turbine
 and uses the same model to measure the wear of a unit from a week of hourly readings. It ranks
-fleets of ten and fifty by lost power, and finds a fouled compressor that exhaust temperature alone misses.
+fleets of ten and fifty by lost power, finds a fouled compressor that exhaust temperature alone misses,
+and follows a unit through half a year of wear.
 
 A second estimator watches one unit during an hour of changing load, and works out from six noisy
 sensors what went wrong, how badly and when:
@@ -14,7 +15,7 @@ sensors what went wrong, how badly and when:
 
 Built with [Dyad](https://help.juliahub.com/dyad).
 
-> Part of the demo planned in [DyadDemos#64](https://github.com/DyadLang/DyadDemos/issues/64).
+> This is the demo planned in [DyadDemos#64](https://github.com/DyadLang/DyadDemos/issues/64).
 
 ## Getting started
 
@@ -244,6 +245,31 @@ Without the meter the fit looks good and blames the turbine. The fleets above ha
 real unit, "turbine erosion" from four sensors can also mean worn seals. That seals wear and leak more over time is
 described in [US patent 9593590](https://patents.google.com/patent/US9593590B2/en).
 
+## Following the wear of one unit
+
+```sh
+julia +dyad-3.6.0 --project=scripts scripts/track_unit.jl
+```
+
+Half a year of hourly readings from one unit, 4368 in all. Its compressor fouls and its turbine erodes a little more every
+week, and from week 10 its seals wear too. The Kalman filter described below follows the five health factors, starting
+from "clean" and with the baseline from one week before:
+
+![Estimated and injected health over 26 weeks](./docs/images/health_track.png)
+
+The weekly means stay within 0.10 points for the compressor efficiency, 0.18 for the turbine
+efficiency, 0.3 for the two flow capacities and 0.39 for the cooling flow. In week 26 the unit has lost 35 MW at full
+output and burns 9.3 % more fuel per kWh. Once compiled, the filter takes about half a minute for all 4368 readings.
+
+Other units can do worse. The same wear was run three times with other noise and another baseline, and with the shape
+error of all four maps at its largest. The turbine flow capacity was then up to 0.38, 0.54 and 0.68 points off, above the
+0.5 points aimed for in two of the three. The other factors stayed within 0.45. Without the shape error, the same three
+units stayed within 0.17 points for the first four factors and 0.36 for the cooling flow.
+
+At one reading an hour the engine is always settled, so the filter solves for the steady state instead of stepping
+through the hour. How fast it reacts is a choice: it expects each factor to drift by 0.01 points an hour (0.04 for the
+cooling flow), which averages the noise over a few days. A sudden change would take that long to show.
+
 ## Finding the fault while it happens
 
 `scripts/gt_fault_estimator.jl` is an unscented Kalman filter whose process model is the
@@ -261,10 +287,6 @@ and temperature, exhaust temperature, power and fuel flow.
 This is a best case. The log comes from the same model the estimator uses, so there is no
 mismatch between the two, and the filter is told the true noise levels.
 
-## What is not here yet
-
-- Following the health of one unit over months.
-
 ## Tests
 
 ```sh
@@ -272,7 +294,7 @@ julia +dyad-3.6.0 --project=. -e "using Pkg; Pkg.test()"
 ```
 
 The test groups listed in `test/runtests.jl` are independent, so one can be run alone with
-`Pkg.test(test_args = ["rigs"])`. `estimation`, `fleet`, `fleet50` and `seal_wear` take longest.
+`Pkg.test(test_args = ["rigs"])`. `estimation`, `fleet`, `fleet50`, `seal_wear` and `tracking` take longest.
 `fleet50` starts two worker processes, which take 3 to 5 GB of memory each, and took 50 minutes on a busy machine.
 
 ## Maps and data sources
