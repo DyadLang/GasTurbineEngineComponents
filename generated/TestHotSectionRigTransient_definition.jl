@@ -185,7 +185,8 @@ export TestHotSectionRigTransient__System
   # Solve the model's linear algebraic loops inline during compilation. Turn this off if compilation fails because the equations have a cycle.
   var"inline_linear_sccs"::Bool = true
   # Hot-section rig: fixed compressor-discharge boundary -> combustor liner loss -> combustor (fuel in)
-  # -> turbine -> exhaust plenum -> stack loss -> ambient. Shaft held at design speed.
+  # -> turbine -> exhaust plenum -> stack loss -> ambient, with nozzle and rotor cooling air from the same
+  # boundary. Shaft held at design speed.
   var"model"::Union{Nothing, System} = GasTurbineEngineComponents.TestHotSectionRig(; name=:TestHotSectionRig)
   __system::System = TestHotSectionRigTransient__System(; name, var"alg"=var"alg", var"start"=var"start", var"stop"=var"stop", var"abstol"=var"abstol", var"reltol"=var"reltol", var"saveat"=var"saveat", var"dtmax"=var"dtmax", var"dt"=var"dt", var"tstops"=var"tstops", var"automatic_discontinuity_detection"=var"automatic_discontinuity_detection", var"optimize"=var"optimize", var"progress"=var"progress", var"respecialize"=var"respecialize", var"specialization"=var"specialization", var"verbose"=var"verbose", var"log_file"=var"log_file", var"maxiters"=var"maxiters", var"inline_linear_sccs"=var"inline_linear_sccs")
 end

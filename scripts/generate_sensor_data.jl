@@ -15,17 +15,18 @@ function generate_sensor_data(; outfile = joinpath(@__DIR__, "..", "data", "gt_f
 
     rng = Xoshiro(seed)
     n = length(t)
-    # Sensor noise (1-sigma): speed 0.5 rpm, CDP 3 kPa, CDT 1 K, EGT 2 K, MW 0.1 MW, fuel 0.5 %
+    # Sensor noise (1-sigma): speed 0.5 rpm, CDP 3 kPa, CDT 1 K, EGT 2 K, MW 0.5 MW, fuel 0.5 %
     N_rpm = clean(m.y_N) .* (60 / 2pi) .+ 0.5 .* randn(rng, n)
     P3_bar = (clean(m.y_P3) .+ 3000.0 .* randn(rng, n)) ./ 1e5
     T3_K = clean(m.y_T3) .+ 1.0 .* randn(rng, n)
     EGT_K = clean(m.y_EGT) .+ 2.0 .* randn(rng, n)
-    Pe_MW = (clean(m.y_Pe) .+ 1.0e5 .* randn(rng, n)) ./ 1e6
+    Pe_MW = (clean(m.y_Pe) .+ 5.0e5 .* randn(rng, n)) ./ 1e6
     Wf = clean(m.y_Wf)
     Wf_kgs = Wf .* (1 .+ 0.005 .* randn(rng, n))
     Pset_MW = clean(m.y_Pset) ./ 1e6
+    IGV_deg = clean(m.y_IGV)          # vane position, known from the actuator
 
-    df = DataFrame(; t_s = collect(t), N_rpm, P3_bar, T3_K, EGT_K, Pe_MW, Wf_kgs, Pset_MW)
+    df = DataFrame(; t_s = collect(t), N_rpm, P3_bar, T3_K, EGT_K, Pe_MW, Wf_kgs, Pset_MW, IGV_deg)
     mkpath(dirname(outfile))
     CSV.write(outfile, df)
     return df, res

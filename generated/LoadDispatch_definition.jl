@@ -13,24 +13,24 @@ Piecewise-linear dispatch (electrical power setpoint) profile: P0 plus five ramp
 
 | Name         | Description                         | Units  |   Default value |
 | ------------ | ----------------------------------- | ------ | --------------- |
-| `P0`         |                          | W  |   43.0e6 |
+| `P0`         |                          | W  |   220.0e6 |
 | `T_ramp`         |                          | s  |   120.0 |
 | `t1`         |                          | s  |   300.0 |
-| `dP1`         |                          | W  |   -10.0e6 |
+| `dP1`         |                          | W  |   -50.0e6 |
 | `t2`         |                          | s  |   900.0 |
-| `dP2`         |                          | W  |   6.0e6 |
+| `dP2`         |                          | W  |   30.0e6 |
 | `t3`         |                          | s  |   1600.0 |
-| `dP3`         |                          | W  |   5.0e6 |
+| `dP3`         |                          | W  |   20.0e6 |
 | `t4`         |                          | s  |   2300.0 |
-| `dP4`         |                          | W  |   -9.0e6 |
+| `dP4`         |                          | W  |   -45.0e6 |
 | `t5`         |                          | s  |   3000.0 |
-| `dP5`         |                          | W  |   7.0e6 |
+| `dP5`         |                          | W  |   35.0e6 |
 
 ## Connectors
 
  * `y` - This connector represents a real signal as an output from a component ([`RealOutput`](@ref))
 """
-@component function LoadDispatch(; name = nothing, var"P0"=Float64(43000000.0), var"T_ramp"=Float64(120.0), var"t1"=Float64(300.0), var"dP1"=-10000000.0, var"t2"=Float64(900.0), var"dP2"=Float64(6000000.0), var"t3"=Float64(1600.0), var"dP3"=Float64(5000000.0), var"t4"=Float64(2300.0), var"dP4"=-9000000.0, var"t5"=Float64(3000.0), var"dP5"=Float64(7000000.0), __overrides = Dict{String, Any}())
+@component function LoadDispatch(; name = nothing, var"P0"=Float64(220000000.0), var"T_ramp"=Float64(120.0), var"t1"=Float64(300.0), var"dP1"=-50000000.0, var"t2"=Float64(900.0), var"dP2"=Float64(30000000.0), var"t3"=Float64(1600.0), var"dP3"=Float64(20000000.0), var"t4"=Float64(2300.0), var"dP4"=-45000000.0, var"t5"=Float64(3000.0), var"dP5"=Float64(35000000.0), __overrides = Dict{String, Any}())
   isnothing(name) && throw(ArgumentError("""
     The `name` keyword must be provided. Please consider using the `@named` macro,
     like so:
