@@ -5,7 +5,7 @@
 
 
 @doc Markdown.doc"""
-   ScheduledUnit(; name, schedule_file, b_cf, b_ce, b_tf, b_te, h_cf, h_ce, h_tf, h_te, tilt_cf, tilt_ce, tilt_tf, tilt_te, __overrides)
+   ScheduledUnit(; name, schedule_file, b_cf, b_ce, b_tf, b_te, b_sl, h_cf, h_ce, h_tf, h_te, h_sl, tilt_cf, tilt_ce, tilt_tf, tilt_te, __overrides)
 
 A unit that follows an hourly schedule of load and weather for one week. The fleet data comes from this model.
 
@@ -18,16 +18,18 @@ A unit that follows an hourly schedule of load and weather for one week. The fle
 | `b_ce`         |                          | --  |   1.0 |
 | `b_tf`         |                          | --  |   1.0 |
 | `b_te`         |                          | --  |   1.0 |
+| `b_sl`         |                          | --  |   1.0 |
 | `h_cf`         |                          | --  |   1.0 |
 | `h_ce`         |                          | --  |   1.0 |
 | `h_tf`         |                          | --  |   1.0 |
 | `h_te`         |                          | --  |   1.0 |
+| `h_sl`         |                          | --  |   1.0 |
 | `tilt_cf`         |                          | --  |   0.0 |
 | `tilt_ce`         |                          | --  |   0.0 |
 | `tilt_tf`         |                          | --  |   0.0 |
 | `tilt_te`         |                          | --  |   0.0 |
 """
-@component function ScheduledUnit(; name = nothing, var"schedule_file"="dyad://GasTurbineEngineComponents/logs/example_recent.csv", var"b_cf"=Float64(1.0), var"b_ce"=Float64(1.0), var"b_tf"=Float64(1.0), var"b_te"=Float64(1.0), var"h_cf"=Float64(1.0), var"h_ce"=Float64(1.0), var"h_tf"=Float64(1.0), var"h_te"=Float64(1.0), var"tilt_cf"=Float64(0.0), var"tilt_ce"=Float64(0.0), var"tilt_tf"=Float64(0.0), var"tilt_te"=Float64(0.0), __overrides = Dict{String, Any}())
+@component function ScheduledUnit(; name = nothing, var"schedule_file"="dyad://GasTurbineEngineComponents/logs/example_recent.csv", var"b_cf"=Float64(1.0), var"b_ce"=Float64(1.0), var"b_tf"=Float64(1.0), var"b_te"=Float64(1.0), var"b_sl"=Float64(1.0), var"h_cf"=Float64(1.0), var"h_ce"=Float64(1.0), var"h_tf"=Float64(1.0), var"h_te"=Float64(1.0), var"h_sl"=Float64(1.0), var"tilt_cf"=Float64(0.0), var"tilt_ce"=Float64(0.0), var"tilt_tf"=Float64(0.0), var"tilt_te"=Float64(0.0), __overrides = Dict{String, Any}())
   isnothing(name) && throw(ArgumentError("""
     The `name` keyword must be provided. Please consider using the `@named` macro,
     like so:
@@ -51,10 +53,12 @@ A unit that follows an hourly schedule of load and weather for one week. The fle
   haskey(__overrides, "b_ce") && (b_ce = pop!(__overrides, "b_ce"))
   haskey(__overrides, "b_tf") && (b_tf = pop!(__overrides, "b_tf"))
   haskey(__overrides, "b_te") && (b_te = pop!(__overrides, "b_te"))
+  haskey(__overrides, "b_sl") && (b_sl = pop!(__overrides, "b_sl"))
   haskey(__overrides, "h_cf") && (h_cf = pop!(__overrides, "h_cf"))
   haskey(__overrides, "h_ce") && (h_ce = pop!(__overrides, "h_ce"))
   haskey(__overrides, "h_tf") && (h_tf = pop!(__overrides, "h_tf"))
   haskey(__overrides, "h_te") && (h_te = pop!(__overrides, "h_te"))
+  haskey(__overrides, "h_sl") && (h_sl = pop!(__overrides, "h_sl"))
   haskey(__overrides, "tilt_cf") && (tilt_cf = pop!(__overrides, "tilt_cf"))
   haskey(__overrides, "tilt_ce") && (tilt_ce = pop!(__overrides, "tilt_ce"))
   haskey(__overrides, "tilt_tf") && (tilt_tf = pop!(__overrides, "tilt_tf"))
@@ -85,6 +89,9 @@ A unit that follows an hourly schedule of load and weather for one week. The fle
   __local__b_te = b_te
   append!(__params, @parameters (b_te::Real))
   __dyad_seed_parameter!(__initial_conditions, __bindings, b_te, __local__b_te)
+  __local__b_sl = b_sl
+  append!(__params, @parameters (b_sl::Real))
+  __dyad_seed_parameter!(__initial_conditions, __bindings, b_sl, __local__b_sl)
   __local__h_cf = h_cf
   append!(__params, @parameters (h_cf::Real))
   __dyad_seed_parameter!(__initial_conditions, __bindings, h_cf, __local__h_cf)
@@ -97,6 +104,9 @@ A unit that follows an hourly schedule of load and weather for one week. The fle
   __local__h_te = h_te
   append!(__params, @parameters (h_te::Real))
   __dyad_seed_parameter!(__initial_conditions, __bindings, h_te, __local__h_te)
+  __local__h_sl = h_sl
+  append!(__params, @parameters (h_sl::Real))
+  __dyad_seed_parameter!(__initial_conditions, __bindings, h_sl, __local__h_sl)
   __local__tilt_cf = tilt_cf
   append!(__params, @parameters (tilt_cf::Real))
   __dyad_seed_parameter!(__initial_conditions, __bindings, tilt_cf, __local__tilt_cf)
@@ -124,7 +134,7 @@ A unit that follows an hourly schedule of load and weather for one week. The fle
   ### Components
   # Subcomponent plant of type GasTurbineEngineComponents.ControlledUnit
   __sub_plant_overrides = __pop_subcomponent_overrides!(__overrides, "plant")
-  push!(__systems, @named plant = GasTurbineEngineComponents.ControlledUnit(; b_cf=b_cf, b_ce=b_ce, b_tf=b_tf, b_te=b_te, h_cf=h_cf, h_ce=h_ce, h_tf=h_tf, h_te=h_te, tilt_cf=tilt_cf, tilt_ce=tilt_ce, tilt_tf=tilt_tf, tilt_te=tilt_te, __overrides = __sub_plant_overrides))
+  push!(__systems, @named plant = GasTurbineEngineComponents.ControlledUnit(; b_cf=b_cf, b_ce=b_ce, b_tf=b_tf, b_te=b_te, b_sl=b_sl, h_cf=h_cf, h_ce=h_ce, h_tf=h_tf, h_te=h_te, h_sl=h_sl, tilt_cf=tilt_cf, tilt_ce=tilt_ce, tilt_tf=tilt_tf, tilt_te=tilt_te, __overrides = __sub_plant_overrides))
   # Subcomponent load of type BlockComponents.Tables.Interpolation
   __sub_load_overrides = __pop_subcomponent_overrides!(__overrides, "load")
   push!(__systems, @named load = BlockComponents.Tables.Interpolation(; dataset=DyadData.DyadTimeseries(schedule_file; independent_var="timestamp", dependent_vars=["P_set"]), interpolation_type=BlockComponents.InterpolationType.LinearInterpolation(), extrapolation_type=BlockComponents.ExtrapolationType.Constant(), __overrides = __sub_load_overrides))

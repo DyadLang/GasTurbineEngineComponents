@@ -8,6 +8,8 @@
 # Diagnosis: health deviations are matched against a fault-signature library, then a ramp is
 # fitted to the matched signature to estimate onset time and magnitude.
 #
+# scripts/track_unit.jl reuses the engine model and the filter for a unit that wears over months.
+#
 #   julia +dyad-3.6.0 --project=scripts scripts/gt_fault_estimator.jl
 using GasTurbineEngineComponents
 using ModelingToolkit, DyadInterface, SymbolicIndexingInterface
@@ -23,13 +25,14 @@ const HEALTH_NAMES = ["hcf (compressor flow capacity)", "hce (compressor efficie
 struct EngineModel{F, G, S, P}
     f!::F                 # in-place RHS f!(du, u, p, t)
     obs::G                # observed sensor outputs
-    pset!::S              # parameter setter [Wf, igv, hcf, hce, htf, hte]
+    pset!::S              # parameter setter [Wf, igv, p_amb, T_amb, hcf, hce, htf, hte, hsl]
     p::P                  # parameter object (mutated per call)
     u_nom::Vector{Float64}
     keep::Vector{Int}     # state indices used by the filter (absolute shaft angle excluded)
     iphi::Int
     dt::Float64
     igv::Base.RefValue{Float64}   # guide vane closure of the current step [deg]
+    weather::Base.RefValue{NTuple{2, Float64}}   # ambient pressure [Pa] and temperature [K]
     buf::NTuple{6, Vector{Float64}}
 end
 
@@ -40,18 +43,19 @@ function EngineModel(; dt = 0.01)
     xs = unknowns(sys)
     iphi = findfirst(x -> occursin("spline₊phi", string(x)), xs)
     keep = setdiff(1:length(xs), iphi)
-    obs = getsym(sys, [sys.core.y_N, sys.core.y_P3, sys.core.y_T3, sys.core.y_EGT, sys.core.y_Pe])
-    pset! = setp(sys, [sys.Wf_in, sys.igv_in, sys.hcf, sys.hce, sys.htf, sys.hte])
+    obs = getsym(sys, [sys.core.y_N, sys.core.y_P3, sys.core.y_T3, sys.core.y_EGT, sys.core.y_Pe, sys.core.y_Wc])
+    pset! = setp(sys, [sys.Wf_in, sys.igv_in, sys.p_in, sys.T_in, sys.hcf, sys.hce, sys.htf, sys.hte, sys.hsl])
     nx = length(xs)
     buf = ntuple(_ -> zeros(nx), 6)
     # Use the parameters of this problem as they are. A deepcopy would copy the map lookups in them
     # but leave their internal pointers on the originals, which can be freed.
-    EngineModel(prob.f, obs, pset!, prob.p, copy(prob.u0), keep, iphi, dt, Ref(0.0), buf)
+    EngineModel(prob.f, obs, pset!, prob.p, copy(prob.u0), keep, iphi, dt, Ref(0.0), Ref((101325.0, 288.15)), buf)
 end
 
-set_inputs!(m::EngineModel, θ) = m.pset!(m.p, [θ[1], m.igv[], θ[2], θ[3], θ[4], θ[5]])
+# The rotor cooling flow factor is an optional last entry of θ.
+set_inputs!(m::EngineModel, θ) = m.pset!(m.p, [θ[1], m.igv[], m.weather[]..., θ[2], θ[3], θ[4], θ[5], length(θ) == 6 ? θ[6] : 1.0])
 
-"Integrate the engine model over T seconds from reduced state x with inputs θ = [Wf, h...]."
+"Integrate the engine model over T seconds from reduced state x with inputs θ = [Wf, hcf, hce, htf, hte] or [Wf, hcf, hce, htf, hte, hsl]."
 function propagate!(m::EngineModel, x::AbstractVector, θ::AbstractVector, T)
     u, k1, k2, k3, k4, tmp = m.buf
     u[m.keep] .= x
@@ -68,13 +72,45 @@ function propagate!(m::EngineModel, x::AbstractVector, θ::AbstractVector, T)
     return u[m.keep]
 end
 
-"Sensor vector in log units: [N rpm, P3 bar, T3 K, EGT K, Pe MW, Wf kg/s]."
-function sensors(m::EngineModel, x::AbstractVector, θ::AbstractVector)
+"""
+Steady operating point for inputs θ, by Newton's method from a nearby reduced state x. The Jacobian comes from finite
+differences. This gives the state that `propagate!` settles to, in under a millisecond.
+"""
+function settle(m::EngineModel, x::AbstractVector, θ::AbstractVector; tol = 1e-9, maxiters = 30)
+    u, du, du2 = m.buf[1], m.buf[2], m.buf[3]
+    u[m.iphi] = 0.0
+    set_inputs!(m, θ)
+    x, s, n = copy(x), abs.(m.u_nom[m.keep]), length(x)
+    J = zeros(n, n)
+    for _ in 1:maxiters
+        u[m.keep] .= x
+        m.f!(du, u, m.p, 0.0)
+        for (j, k) in enumerate(m.keep)
+            step = 1e-7 * s[j]
+            u[k] = x[j] + step
+            m.f!(du2, u, m.p, 0.0)
+            u[k] = x[j]
+            J[:, j] .= (du2[m.keep] .- du[m.keep]) ./ 1e-7        # with respect to x / s
+        end
+        change = -(J \ du[m.keep])
+        x .+= s .* change .* min(1, 0.1 / maximum(abs, change))   # at most 10 % per iteration
+        maximum(abs, change) < tol && return x
+    end
+    error("no steady operating point found for fuel flow and health $θ")
+end
+
+"Outputs of the engine in SI units: shaft speed, P3, T3, EGT, power, rotor cooling flow."
+function outputs(m::EngineModel, x::AbstractVector, θ::AbstractVector)
     u = m.buf[1]
     u[m.keep] .= x
     u[m.iphi] = 0.0
     set_inputs!(m, θ)
-    y = m.obs(ProblemState(; u = u, p = m.p, t = 0.0))
+    return m.obs(ProblemState(; u = u, p = m.p, t = 0.0))
+end
+
+"Sensor vector in log units: [N rpm, P3 bar, T3 K, EGT K, Pe MW, Wf kg/s]."
+function sensors(m::EngineModel, x::AbstractVector, θ::AbstractVector)
+    y = outputs(m, x, θ)
     return [y[1] * 60 / 2pi, y[2] / 1e5, y[3], y[4], y[5] / 1e6, θ[1]]
 end
 
@@ -91,6 +127,27 @@ function sigma_points(μ, P, γ)
         χ[:, 1 + n + i] = μ - γ * L[:, i]
     end
     χ
+end
+
+"""
+Measurement update of the state estimate (μ, P) with reading y, for the measurement function hmeas and noise
+covariance R. Returns the new mean and covariance, the innovation and its normalized square.
+"""
+function ukf_update(μ, P, y, hmeas, R)
+    n = length(μ)
+    γ = sqrt(n)                                    # α = 1, κ = 0  (λ = 0)
+    Wm = [0.0; fill(1 / (2n), 2n)]
+    Wc = [2.0; fill(1 / (2n), 2n)]
+    χ = sigma_points(μ, P, γ)
+    Υ = reduce(hcat, (hmeas(χ[:, i]) for i in axes(χ, 2)))
+    ŷ = Υ * Wm
+    Dx = χ .- μ; Dy = Υ .- ŷ
+    S = Dy * Diagonal(Wc) * Dy' + R
+    C = Dx * Diagonal(Wc) * Dy'
+    K = C / S
+    r = y - ŷ
+    P = P - K * S * K'
+    return μ + K * r, (P + P') / 2, r, r' * (S \ r)
 end
 
 function run_ukf(m::EngineModel, df::DataFrame;
@@ -141,22 +198,10 @@ function run_ukf(m::EngineModel, df::DataFrame;
             P = D * Diagonal(Wc) * D' + Q
         end
         # ---- update
-        χ = sigma_points(μ, P, γ)
-        Υ = reduce(hcat, (hmeas(χ[:, i]) for i in axes(χ, 2)))
-        ŷ = Υ * Wm
-        Dx = χ .- μ; Dy = Υ .- ŷ
-        S = Dy * Diagonal(Wc) * Dy' + R
-        C = Dx * Diagonal(Wc) * Dy'
-        K = C / S
-        r = Ymeas[k, :] - ŷ
-        μ = μ + K * r
-        P = P - K * S * K'
-        P = (P + P') / 2
+        μ, P, innov[k, :], nis[k] = ukf_update(μ, P, Ymeas[k, :], hmeas, R)
         μ[nxr+2:end] .= clamp.(μ[nxr+2:end], 0.8, 1.2)
         zhat[k, :] = unscale(μ)
         zstd[k, :] = sqrt.(max.(diag(P), 0.0)) .* s
-        innov[k, :] = r
-        nis[k] = r' * (S \ r)
     end
     return (; t = df.t_s, zhat, zstd, innov, nis, nxr)
 end

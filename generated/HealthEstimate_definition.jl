@@ -6,7 +6,7 @@
 
 using DyadInterface
 using DyadModelOptimizer: AbstractCalibrationAnalysisSpec, CalibrationAnalysisSpec
-@component function HealthEstimate__System(; name = nothing, var"alg"=ODEAlg.Rodas5P(), var"start"=0.0, var"stop"=604800.0, var"abstol"=0.001, var"reltol"=0.001, var"saveat"=0, var"dtmax"=1800.0, var"data"=DyadData.DyadTimeseries("dyad://GasTurbineEngineComponents/logs/example_recent.csv"; independent_var="timestamp", dependent_vars=["z_P3", "z_T3", "z_EGT", "z_Pe"]), var"depvars_names"=["unit.z_P3", "unit.z_T3", "unit.z_EGT", "unit.z_Pe"], var"loss_func"=DyadModelOptimizer.LossFunc.L2Loss(), var"search_space_names"=["h_cf", "h_ce", "h_tf", "h_te"], var"search_space_lb"=[0.9, 0.9, 0.9, 0.9], var"search_space_ub"=[1.06, 1.06, 1.06, 1.06], var"calibration_alg"=DyadModelOptimizer.CalibrationAlg.SingleShooting(), var"multiple_shooting_trajectories"=0, var"pem_gain"=0.0, var"optimizer"=DyadModelOptimizer.OptimizerAlg.Auto(), var"adtype"=DyadModelOptimizer.ADChoice.Auto(), var"sensealg"=DyadModelOptimizer.SensitivityAlg.Auto(), var"optimizer_abstol"=1.0, var"optimizer_maxiters"=50, var"optimizer_maxtime"=0.0, var"optimizer_verbose"=false, var"diagnostics"=DyadModelOptimizer.DiagnosticsLevel.CalibrationTracking(), var"results_path"="", var"b_cf"=1.0, var"b_ce"=1.0, var"b_tf"=1.0, var"b_te"=1.0, __overrides = Dict{String, Any}())
+@component function HealthEstimate__System(; name = nothing, var"alg"=ODEAlg.Rodas5P(), var"start"=0.0, var"stop"=604800.0, var"abstol"=0.001, var"reltol"=0.001, var"saveat"=0, var"dtmax"=1800.0, var"data"=DyadData.DyadTimeseries("dyad://GasTurbineEngineComponents/logs/example_recent.csv"; independent_var="timestamp", dependent_vars=["z_P3", "z_T3", "z_EGT", "z_Pe"]), var"depvars_names"=["unit.z_P3", "unit.z_T3", "unit.z_EGT", "unit.z_Pe"], var"loss_func"=DyadModelOptimizer.LossFunc.L2Loss(), var"search_space_names"=["h_cf", "h_ce", "h_tf", "h_te"], var"search_space_lb"=[0.9, 0.9, 0.9, 0.9], var"search_space_ub"=[1.06, 1.06, 1.06, 1.06], var"calibration_alg"=DyadModelOptimizer.CalibrationAlg.SingleShooting(), var"multiple_shooting_trajectories"=0, var"pem_gain"=0.0, var"optimizer"=DyadModelOptimizer.OptimizerAlg.Auto(), var"adtype"=DyadModelOptimizer.ADChoice.Auto(), var"sensealg"=DyadModelOptimizer.SensitivityAlg.Auto(), var"optimizer_abstol"=1.0, var"optimizer_maxiters"=50, var"optimizer_maxtime"=0.0, var"optimizer_verbose"=false, var"diagnostics"=DyadModelOptimizer.DiagnosticsLevel.CalibrationTracking(), var"results_path"="", var"b_cf"=1.0, var"b_ce"=1.0, var"b_tf"=1.0, var"b_te"=1.0, var"b_sl"=1.0, __overrides = Dict{String, Any}())
   isnothing(name) && throw(ArgumentError("""
     The `name` keyword must be provided. Please consider using the `@named` macro,
     like so:
@@ -54,6 +54,7 @@ using DyadModelOptimizer: AbstractCalibrationAnalysisSpec, CalibrationAnalysisSp
   haskey(__overrides, "b_ce") && (b_ce = pop!(__overrides, "b_ce"))
   haskey(__overrides, "b_tf") && (b_tf = pop!(__overrides, "b_tf"))
   haskey(__overrides, "b_te") && (b_te = pop!(__overrides, "b_te"))
+  haskey(__overrides, "b_sl") && (b_sl = pop!(__overrides, "b_sl"))
 
   ### Structural Parameters (functions)
 
@@ -152,6 +153,9 @@ using DyadModelOptimizer: AbstractCalibrationAnalysisSpec, CalibrationAnalysisSp
   __local__b_te = b_te
   append!(__params, @parameters (b_te::Float64))
   __dyad_seed_parameter!(__initial_conditions, __bindings, b_te, __local__b_te)
+  __local__b_sl = b_sl
+  append!(__params, @parameters (b_sl::Float64))
+  __dyad_seed_parameter!(__initial_conditions, __bindings, b_sl, __local__b_sl)
 
   ### Final Parameters (assignments)
 
@@ -167,7 +171,7 @@ using DyadModelOptimizer: AbstractCalibrationAnalysisSpec, CalibrationAnalysisSp
   ### Components
   # Subcomponent model of type GasTurbineEngineComponents.LoggedUnit
   __sub_model_overrides = __pop_subcomponent_overrides!(__overrides, "model")
-  push!(__systems, @named model = GasTurbineEngineComponents.LoggedUnit(; log_file="dyad://GasTurbineEngineComponents/logs/example_recent.csv", b_cf=b_cf, b_ce=b_ce, b_tf=b_tf, b_te=b_te, __overrides = __sub_model_overrides))
+  push!(__systems, @named model = GasTurbineEngineComponents.LoggedUnit(; log_file="dyad://GasTurbineEngineComponents/logs/example_recent.csv", b_cf=b_cf, b_ce=b_ce, b_tf=b_tf, b_te=b_te, b_sl=b_sl, __overrides = __sub_model_overrides))
 
   ### Check there are no unmatched overrides
   isempty(__overrides) || throw(ArgumentError("overrides: [$(join(keys(__overrides), ", "))] don't match names found in model. These names may exist in the model but could have been conditionally excluded. Override keys are dotted paths as written in Dyad source (e.g. inner.rate)."))
@@ -219,12 +223,13 @@ export HealthEstimate__System
   var"b_ce"::Float64 = 1.0
   var"b_tf"::Float64 = 1.0
   var"b_te"::Float64 = 1.0
+  var"b_sl"::Float64 = 1.0
   # A unit driven by its own log: fuel flow, vane position and weather are read from the hourly records and the
   # model answers with the other four sensors. This is the model that the calibration analyses fit. The unit
   # settles within a minute, so hourly readings are steady operating points and the model is solved without
   # storage terms (steady = true).
   var"model"::Union{Nothing, System} = GasTurbineEngineComponents.LoggedUnit(; name=:LoggedUnit, log_file="dyad://GasTurbineEngineComponents/logs/example_recent.csv")
-  __system::System = HealthEstimate__System(; name, var"alg"=var"alg", var"start"=var"start", var"stop"=var"stop", var"abstol"=var"abstol", var"reltol"=var"reltol", var"saveat"=var"saveat", var"dtmax"=var"dtmax", var"data"=var"data", var"depvars_names"=var"depvars_names", var"loss_func"=var"loss_func", var"search_space_names"=var"search_space_names", var"search_space_lb"=var"search_space_lb", var"search_space_ub"=var"search_space_ub", var"calibration_alg"=var"calibration_alg", var"multiple_shooting_trajectories"=var"multiple_shooting_trajectories", var"pem_gain"=var"pem_gain", var"optimizer"=var"optimizer", var"adtype"=var"adtype", var"sensealg"=var"sensealg", var"optimizer_abstol"=var"optimizer_abstol", var"optimizer_maxiters"=var"optimizer_maxiters", var"optimizer_maxtime"=var"optimizer_maxtime", var"optimizer_verbose"=var"optimizer_verbose", var"diagnostics"=var"diagnostics", var"results_path"=var"results_path", var"b_cf"=var"b_cf", var"b_ce"=var"b_ce", var"b_tf"=var"b_tf", var"b_te"=var"b_te")
+  __system::System = HealthEstimate__System(; name, var"alg"=var"alg", var"start"=var"start", var"stop"=var"stop", var"abstol"=var"abstol", var"reltol"=var"reltol", var"saveat"=var"saveat", var"dtmax"=var"dtmax", var"data"=var"data", var"depvars_names"=var"depvars_names", var"loss_func"=var"loss_func", var"search_space_names"=var"search_space_names", var"search_space_lb"=var"search_space_lb", var"search_space_ub"=var"search_space_ub", var"calibration_alg"=var"calibration_alg", var"multiple_shooting_trajectories"=var"multiple_shooting_trajectories", var"pem_gain"=var"pem_gain", var"optimizer"=var"optimizer", var"adtype"=var"adtype", var"sensealg"=var"sensealg", var"optimizer_abstol"=var"optimizer_abstol", var"optimizer_maxiters"=var"optimizer_maxiters", var"optimizer_maxtime"=var"optimizer_maxtime", var"optimizer_verbose"=var"optimizer_verbose", var"diagnostics"=var"diagnostics", var"results_path"=var"results_path", var"b_cf"=var"b_cf", var"b_ce"=var"b_ce", var"b_tf"=var"b_tf", var"b_te"=var"b_te", var"b_sl"=var"b_sl")
 end
 
 function __dyad_base_analysis_spec(spec::HealthEstimate__Spec)
@@ -234,6 +239,7 @@ function __dyad_base_analysis_spec(spec::HealthEstimate__Spec)
   push!(overrides, no_namespace_model.b_ce => spec.var"b_ce")
   push!(overrides, no_namespace_model.b_tf => spec.var"b_tf")
   push!(overrides, no_namespace_model.b_te => spec.var"b_te")
+  push!(overrides, no_namespace_model.b_sl => spec.var"b_sl")
   merge!(overrides, spec.__overrides)
   CalibrationAnalysisSpec(;
     name=spec.name, overrides, __system=spec.__system, var"alg"=spec.var"alg", var"start"=spec.var"start", var"stop"=spec.var"stop", var"abstol"=spec.var"abstol", var"reltol"=spec.var"reltol", var"saveat"=spec.var"saveat", var"dtmax"=spec.var"dtmax", var"data"=spec.var"data", var"depvars_names"=spec.var"depvars_names", var"loss_func"=spec.var"loss_func", var"search_space_names"=spec.var"search_space_names", var"search_space_lb"=spec.var"search_space_lb", var"search_space_ub"=spec.var"search_space_ub", var"calibration_alg"=spec.var"calibration_alg", var"multiple_shooting_trajectories"=spec.var"multiple_shooting_trajectories", var"pem_gain"=spec.var"pem_gain", var"optimizer"=spec.var"optimizer", var"adtype"=spec.var"adtype", var"sensealg"=spec.var"sensealg", var"optimizer_abstol"=spec.var"optimizer_abstol", var"optimizer_maxiters"=spec.var"optimizer_maxiters", var"optimizer_maxtime"=spec.var"optimizer_maxtime", var"optimizer_verbose"=spec.var"optimizer_verbose", var"diagnostics"=spec.var"diagnostics", var"results_path"=spec.var"results_path", var"model"=spec.var"model"

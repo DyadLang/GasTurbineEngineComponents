@@ -5,7 +5,7 @@
 
 
 @doc Markdown.doc"""
-   BaseLoadUnit(; name, b_cf, b_ce, b_tf, b_te, h_cf, h_ce, h_tf, h_te, __overrides)
+   BaseLoadUnit(; name, b_cf, b_ce, b_tf, b_te, b_sl, h_cf, h_ce, h_tf, h_te, h_sl, __overrides)
 
 A unit at base load on an ISO day (15 degC, 1 atm). The setpoint is out of reach, so the exhaust temperature
 limit decides the output. Comparing a run with the estimated health and one with health 1 gives the
@@ -19,12 +19,14 @@ projected loss of power and heat rate, free of weather and load.
 | `b_ce`         |                          | --  |   1.0 |
 | `b_tf`         |                          | --  |   1.0 |
 | `b_te`         |                          | --  |   1.0 |
+| `b_sl`         |                          | --  |   1.0 |
 | `h_cf`         |                          | --  |   1.0 |
 | `h_ce`         |                          | --  |   1.0 |
 | `h_tf`         |                          | --  |   1.0 |
 | `h_te`         |                          | --  |   1.0 |
+| `h_sl`         |                          | --  |   1.0 |
 """
-@component function BaseLoadUnit(; name = nothing, var"b_cf"=Float64(1.0), var"b_ce"=Float64(1.0), var"b_tf"=Float64(1.0), var"b_te"=Float64(1.0), var"h_cf"=Float64(1.0), var"h_ce"=Float64(1.0), var"h_tf"=Float64(1.0), var"h_te"=Float64(1.0), __overrides = Dict{String, Any}())
+@component function BaseLoadUnit(; name = nothing, var"b_cf"=Float64(1.0), var"b_ce"=Float64(1.0), var"b_tf"=Float64(1.0), var"b_te"=Float64(1.0), var"b_sl"=Float64(1.0), var"h_cf"=Float64(1.0), var"h_ce"=Float64(1.0), var"h_tf"=Float64(1.0), var"h_te"=Float64(1.0), var"h_sl"=Float64(1.0), __overrides = Dict{String, Any}())
   isnothing(name) && throw(ArgumentError("""
     The `name` keyword must be provided. Please consider using the `@named` macro,
     like so:
@@ -47,10 +49,12 @@ projected loss of power and heat rate, free of weather and load.
   haskey(__overrides, "b_ce") && (b_ce = pop!(__overrides, "b_ce"))
   haskey(__overrides, "b_tf") && (b_tf = pop!(__overrides, "b_tf"))
   haskey(__overrides, "b_te") && (b_te = pop!(__overrides, "b_te"))
+  haskey(__overrides, "b_sl") && (b_sl = pop!(__overrides, "b_sl"))
   haskey(__overrides, "h_cf") && (h_cf = pop!(__overrides, "h_cf"))
   haskey(__overrides, "h_ce") && (h_ce = pop!(__overrides, "h_ce"))
   haskey(__overrides, "h_tf") && (h_tf = pop!(__overrides, "h_tf"))
   haskey(__overrides, "h_te") && (h_te = pop!(__overrides, "h_te"))
+  haskey(__overrides, "h_sl") && (h_sl = pop!(__overrides, "h_sl"))
 
   ### Structural Parameters (functions)
 
@@ -77,6 +81,9 @@ projected loss of power and heat rate, free of weather and load.
   __local__b_te = b_te
   append!(__params, @parameters (b_te::Real))
   __dyad_seed_parameter!(__initial_conditions, __bindings, b_te, __local__b_te)
+  __local__b_sl = b_sl
+  append!(__params, @parameters (b_sl::Real))
+  __dyad_seed_parameter!(__initial_conditions, __bindings, b_sl, __local__b_sl)
   __local__h_cf = h_cf
   append!(__params, @parameters (h_cf::Real))
   __dyad_seed_parameter!(__initial_conditions, __bindings, h_cf, __local__h_cf)
@@ -89,6 +96,9 @@ projected loss of power and heat rate, free of weather and load.
   __local__h_te = h_te
   append!(__params, @parameters (h_te::Real))
   __dyad_seed_parameter!(__initial_conditions, __bindings, h_te, __local__h_te)
+  __local__h_sl = h_sl
+  append!(__params, @parameters (h_sl::Real))
+  __dyad_seed_parameter!(__initial_conditions, __bindings, h_sl, __local__h_sl)
 
   ### Final Parameters (assignments)
 
@@ -104,7 +114,7 @@ projected loss of power and heat rate, free of weather and load.
   ### Components
   # Subcomponent plant of type GasTurbineEngineComponents.ControlledUnit
   __sub_plant_overrides = __pop_subcomponent_overrides!(__overrides, "plant")
-  push!(__systems, @named plant = GasTurbineEngineComponents.ControlledUnit(; b_cf=b_cf, b_ce=b_ce, b_tf=b_tf, b_te=b_te, h_cf=h_cf, h_ce=h_ce, h_tf=h_tf, h_te=h_te, __overrides = __sub_plant_overrides))
+  push!(__systems, @named plant = GasTurbineEngineComponents.ControlledUnit(; b_cf=b_cf, b_ce=b_ce, b_tf=b_tf, b_te=b_te, b_sl=b_sl, h_cf=h_cf, h_ce=h_ce, h_tf=h_tf, h_te=h_te, h_sl=h_sl, __overrides = __sub_plant_overrides))
   # Subcomponent demand of type BlockComponents.Sources.Constant
   __sub_demand_overrides = __pop_subcomponent_overrides!(__overrides, "demand")
   push!(__systems, @named demand = BlockComponents.Sources.Constant(; k=Float64(400000000.0), __overrides = __sub_demand_overrides))

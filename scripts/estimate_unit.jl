@@ -17,8 +17,7 @@ if abspath(PROGRAM_FILE) == @__FILE__
     r = estimate_unit((example ? joinpath.(logs, ("example_clean.csv", "example_recent.csv")) : ARGS)...)
     println("Baseline factors: ", round.(r.baseline; digits = 5))
     println("\nChange since the clean week [%]    with baseline   without", example ? "   injected" : "")
-    labels = ("compressor flow capacity", "compressor efficiency", "turbine flow capacity", "turbine efficiency")
-    for (k, name) in enumerate(labels)
+    for (k, name) in enumerate(GT.FACTOR_LABELS[1:length(r.health)])
         @printf("%-32s %15.2f %9.2f", name, 100 * (r.health[k] - 1), 100 * (r.without_baseline[k] - 1))
         example ? @printf("%11.2f\n", 100 * (GT.EXAMPLE_UNIT.health[k] - 1)) : println()
     end

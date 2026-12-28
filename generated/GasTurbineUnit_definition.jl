@@ -5,12 +5,12 @@
 
 
 @doc Markdown.doc"""
-   GasTurbineUnit(; name, steady, b_cf, b_ce, b_tf, b_te, h_cf, h_ce, h_tf, h_te, tilt_cf, tilt_ce, tilt_tf, tilt_te, s_P3, s_T3, s_EGT, s_Pe, __overrides)
+   GasTurbineUnit(; name, steady, b_cf, b_ce, b_tf, b_te, b_sl, h_cf, h_ce, h_tf, h_te, h_sl, tilt_cf, tilt_ce, tilt_tf, tilt_te, s_P3, s_T3, s_EGT, s_Pe, s_Wc, __overrides)
 
 One unit of the fleet: the GasTurbineCore together with everything that makes this unit different from
 the reference engine, and its sensors.
 
-Each of the four gas-path factors is the product of two parts:
+Each of the four gas-path factors, and the rotor cooling flow, is the product of two parts:
 - b_* is the baseline of the unit, which covers build tolerance and map error. BaselineFit finds it once,
   from an early window when the unit is known to be clean.
 - h_* is the health, 1.0 when clean. HealthEstimate finds it later, with the baseline held.
@@ -25,22 +25,25 @@ power alone, because watts are the largest numbers.
 | Name         | Description                         | Units  |   Default value |
 | ------------ | ----------------------------------- | ------ | --------------- |
 | `steady`         | Steady operating points, see GasTurbineCore                         | --  |   false |
-| `b_cf`         | Baseline: compressor flow capacity, compressor efficiency, turbine flow capacity, turbine efficiency                         | --  |   1.0 |
+| `b_cf`         | Baseline: compressor flow capacity, compressor efficiency, turbine flow capacity, turbine efficiency, rotor cooling flow                         | --  |   1.0 |
 | `b_ce`         |                          | --  |   1.0 |
 | `b_tf`         |                          | --  |   1.0 |
 | `b_te`         |                          | --  |   1.0 |
+| `b_sl`         |                          | --  |   1.0 |
 | `h_cf`         | Health, in the same order                         | --  |   1.0 |
 | `h_ce`         |                          | --  |   1.0 |
 | `h_tf`         |                          | --  |   1.0 |
 | `h_te`         |                          | --  |   1.0 |
+| `h_sl`         |                          | --  |   1.0 |
 | `tilt_cf`         | Map shape error, in the same order: relative change per unit of corrected speed (flow) or pressure coordinate (efficiency)                         | --  |   0.0 |
 | `tilt_ce`         |                          | --  |   0.0 |
 | `tilt_tf`         |                          | --  |   0.0 |
 | `tilt_te`         |                          | --  |   0.0 |
-| `s_P3`         | Sensor noise: 0.25 % of the design reading for P3, T3 and EGT, 0.5 % for power                         | Pa  |   4559.6 |
+| `s_P3`         | Sensor noise: 0.25 % of the design reading for P3, T3 and EGT, 0.5 % for power, 1 % for the cooling flow                         | Pa  |   4559.6 |
 | `s_T3`         |                          | K  |   1.7388 |
 | `s_EGT`         |                          | K  |   2.2185 |
 | `s_Pe`         |                          | W  |   1.25e6 |
+| `s_Wc`         |                          | kg/s  |   0.54 |
 
 ## Connectors
 
@@ -56,8 +59,10 @@ power alone, because watts are the largest numbers.
  * `z_T3` - This connector represents a real signal as an output from a component ([`RealOutput`](@ref))
  * `z_EGT` - This connector represents a real signal as an output from a component ([`RealOutput`](@ref))
  * `z_Pe` - This connector represents a real signal as an output from a component ([`RealOutput`](@ref))
+ * `y_Wc` - This connector represents a real signal as an output from a component ([`RealOutput`](@ref))
+ * `z_Wc` - This connector represents a real signal as an output from a component ([`RealOutput`](@ref))
 """
-@component function GasTurbineUnit(; name = nothing, var"steady"=false, var"b_cf"=Float64(1.0), var"b_ce"=Float64(1.0), var"b_tf"=Float64(1.0), var"b_te"=Float64(1.0), var"h_cf"=Float64(1.0), var"h_ce"=Float64(1.0), var"h_tf"=Float64(1.0), var"h_te"=Float64(1.0), var"tilt_cf"=Float64(0.0), var"tilt_ce"=Float64(0.0), var"tilt_tf"=Float64(0.0), var"tilt_te"=Float64(0.0), var"s_P3"=4559.6, var"s_T3"=1.7388, var"s_EGT"=2.2185, var"s_Pe"=Float64(1250000.0), __overrides = Dict{String, Any}())
+@component function GasTurbineUnit(; name = nothing, var"steady"=false, var"b_cf"=Float64(1.0), var"b_ce"=Float64(1.0), var"b_tf"=Float64(1.0), var"b_te"=Float64(1.0), var"b_sl"=Float64(1.0), var"h_cf"=Float64(1.0), var"h_ce"=Float64(1.0), var"h_tf"=Float64(1.0), var"h_te"=Float64(1.0), var"h_sl"=Float64(1.0), var"tilt_cf"=Float64(0.0), var"tilt_ce"=Float64(0.0), var"tilt_tf"=Float64(0.0), var"tilt_te"=Float64(0.0), var"s_P3"=4559.6, var"s_T3"=1.7388, var"s_EGT"=2.2185, var"s_Pe"=Float64(1250000.0), var"s_Wc"=0.54, __overrides = Dict{String, Any}())
   isnothing(name) && throw(ArgumentError("""
     The `name` keyword must be provided. Please consider using the `@named` macro,
     like so:
@@ -81,10 +86,12 @@ power alone, because watts are the largest numbers.
   haskey(__overrides, "b_ce") && (b_ce = pop!(__overrides, "b_ce"))
   haskey(__overrides, "b_tf") && (b_tf = pop!(__overrides, "b_tf"))
   haskey(__overrides, "b_te") && (b_te = pop!(__overrides, "b_te"))
+  haskey(__overrides, "b_sl") && (b_sl = pop!(__overrides, "b_sl"))
   haskey(__overrides, "h_cf") && (h_cf = pop!(__overrides, "h_cf"))
   haskey(__overrides, "h_ce") && (h_ce = pop!(__overrides, "h_ce"))
   haskey(__overrides, "h_tf") && (h_tf = pop!(__overrides, "h_tf"))
   haskey(__overrides, "h_te") && (h_te = pop!(__overrides, "h_te"))
+  haskey(__overrides, "h_sl") && (h_sl = pop!(__overrides, "h_sl"))
   haskey(__overrides, "tilt_cf") && (tilt_cf = pop!(__overrides, "tilt_cf"))
   haskey(__overrides, "tilt_ce") && (tilt_ce = pop!(__overrides, "tilt_ce"))
   haskey(__overrides, "tilt_tf") && (tilt_tf = pop!(__overrides, "tilt_tf"))
@@ -93,6 +100,7 @@ power alone, because watts are the largest numbers.
   haskey(__overrides, "s_T3") && (s_T3 = pop!(__overrides, "s_T3"))
   haskey(__overrides, "s_EGT") && (s_EGT = pop!(__overrides, "s_EGT"))
   haskey(__overrides, "s_Pe") && (s_Pe = pop!(__overrides, "s_Pe"))
+  haskey(__overrides, "s_Wc") && (s_Wc = pop!(__overrides, "s_Wc"))
 
   ### Structural Parameters (functions)
 
@@ -108,7 +116,7 @@ power alone, because watts are the largest numbers.
 
   ### Symbolic Parameters
   __local__b_cf = b_cf
-  append!(__params, @parameters (b_cf::Real), [description = "Baseline: compressor flow capacity, compressor efficiency, turbine flow capacity, turbine efficiency"])
+  append!(__params, @parameters (b_cf::Real), [description = "Baseline: compressor flow capacity, compressor efficiency, turbine flow capacity, turbine efficiency, rotor cooling flow"])
   __dyad_seed_parameter!(__initial_conditions, __bindings, b_cf, __local__b_cf)
   __local__b_ce = b_ce
   append!(__params, @parameters (b_ce::Real))
@@ -119,6 +127,9 @@ power alone, because watts are the largest numbers.
   __local__b_te = b_te
   append!(__params, @parameters (b_te::Real))
   __dyad_seed_parameter!(__initial_conditions, __bindings, b_te, __local__b_te)
+  __local__b_sl = b_sl
+  append!(__params, @parameters (b_sl::Real))
+  __dyad_seed_parameter!(__initial_conditions, __bindings, b_sl, __local__b_sl)
   __local__h_cf = h_cf
   append!(__params, @parameters (h_cf::Real), [description = "Health, in the same order"])
   __dyad_seed_parameter!(__initial_conditions, __bindings, h_cf, __local__h_cf)
@@ -131,6 +142,9 @@ power alone, because watts are the largest numbers.
   __local__h_te = h_te
   append!(__params, @parameters (h_te::Real))
   __dyad_seed_parameter!(__initial_conditions, __bindings, h_te, __local__h_te)
+  __local__h_sl = h_sl
+  append!(__params, @parameters (h_sl::Real))
+  __dyad_seed_parameter!(__initial_conditions, __bindings, h_sl, __local__h_sl)
   __local__tilt_cf = tilt_cf
   append!(__params, @parameters (tilt_cf::Real), [description = "Map shape error, in the same order: relative change per unit of corrected speed (flow) or pressure coordinate (efficiency)"])
   __dyad_seed_parameter!(__initial_conditions, __bindings, tilt_cf, __local__tilt_cf)
@@ -144,7 +158,7 @@ power alone, because watts are the largest numbers.
   append!(__params, @parameters (tilt_te::Real))
   __dyad_seed_parameter!(__initial_conditions, __bindings, tilt_te, __local__tilt_te)
   __local__s_P3 = s_P3
-  append!(__params, @parameters (s_P3::Real), [description = "Sensor noise: 0.25 % of the design reading for P3, T3 and EGT, 0.5 % for power"])
+  append!(__params, @parameters (s_P3::Real), [description = "Sensor noise: 0.25 % of the design reading for P3, T3 and EGT, 0.5 % for power, 1 % for the cooling flow"])
   __dyad_seed_parameter!(__initial_conditions, __bindings, s_P3, __local__s_P3)
   __local__s_T3 = s_T3
   append!(__params, @parameters (s_T3::Real), [bounds = (0, Inf)])
@@ -155,6 +169,9 @@ power alone, because watts are the largest numbers.
   __local__s_Pe = s_Pe
   append!(__params, @parameters (s_Pe::Real))
   __dyad_seed_parameter!(__initial_conditions, __bindings, s_Pe, __local__s_Pe)
+  __local__s_Wc = s_Wc
+  append!(__params, @parameters (s_Wc::Real))
+  __dyad_seed_parameter!(__initial_conditions, __bindings, s_Wc, __local__s_Wc)
 
   ### Final Parameters (assignments)
 
@@ -171,6 +188,8 @@ power alone, because watts are the largest numbers.
   append!(__vars, @variables (z_T3(t)::Real), [output = true])
   append!(__vars, @variables (z_EGT(t)::Real), [output = true])
   append!(__vars, @variables (z_Pe(t)::Real), [output = true])
+  append!(__vars, @variables (y_Wc(t)::Real), [output = true])
+  append!(__vars, @variables (z_Wc(t)::Real), [output = true])
 
   ### Variables (declarations)
 
@@ -188,7 +207,7 @@ power alone, because watts are the largest numbers.
   __sub_core_dict["turb.tilt_flow"] = ModelingToolkit.default_to_parentscope(ModelingToolkit.default_to_parentscope(tilt_tf))
   __sub_core_dict["turb.tilt_eff"] = ModelingToolkit.default_to_parentscope(ModelingToolkit.default_to_parentscope(tilt_te))
   merge!(__sub_core_dict, __sub_core_overrides)
-  push!(__systems, @named core = GasTurbineEngineComponents.GasTurbineCore(; steady=steady, __overrides = __sub_core_dict))
+  push!(__systems, @named core = GasTurbineEngineComponents.GasTurbineCore(; steady=steady, f_seal=b_sl * h_sl, __overrides = __sub_core_dict))
 
   ### Check there are no unmatched overrides
   isempty(__overrides) || throw(ArgumentError("overrides: [$(join(keys(__overrides), ", "))] don't match names found in model. These names may exist in the model but could have been conditionally excluded. Override keys are dotted paths as written in Dyad source (e.g. inner.rate)."))
@@ -209,6 +228,7 @@ power alone, because watts are the largest numbers.
   push!(__eqs, z_T3 ~ y_T3 / s_T3)
   push!(__eqs, z_EGT ~ y_EGT / s_EGT)
   push!(__eqs, z_Pe ~ y_Pe / s_Pe)
+  push!(__eqs, z_Wc ~ y_Wc / s_Wc)
   push!(__eqs, connect(Wf, core.Wf))
   push!(__eqs, connect(igv, core.igv))
   push!(__eqs, connect(p_amb, core.p_amb))
@@ -216,6 +236,7 @@ power alone, because watts are the largest numbers.
   push!(__eqs, connect(core.y_P3, y_P3))
   push!(__eqs, connect(core.y_T3, y_T3))
   push!(__eqs, connect(core.y_EGT, y_EGT))
+  push!(__eqs, connect(core.y_Wc, y_Wc))
   push!(__eqs, connect(core.y_Pe, y_Pe))
 
   # Return completely constructed System

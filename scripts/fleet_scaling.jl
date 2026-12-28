@@ -3,7 +3,7 @@
 #   julia +dyad-3.6.0 --project=scripts scripts/fleet_scaling.jl [workers] [sizes]
 #   julia +dyad-3.6.0 --project=scripts scripts/fleet_scaling.jl 4 1,10,50
 #
-# 15 healthy and 35 degraded units with a fixed seed. Every worker is a process with one thread, takes 3 to 4 GB of
+# 15 healthy and 35 degraded units with a fixed seed. Every worker is a process with one thread, takes 3 to 5 GB of
 # memory, and compiles once before the clock starts. Fleets above 50 keep the same mix of healthy and degraded units.
 using Distributed
 if abspath(PROGRAM_FILE) == (@__FILE__) && nprocs() == 1
@@ -40,9 +40,10 @@ function fleet_scaling(sizes = (1, 10, 50); folder = mktempdir())
 
     local results
     timings = map(sort(collect(sizes))) do n
-        units = n <= 50 ? fleet[1:n] : large_fleet(n)
-        n > 50 && say("Logs of $n units: ", round(Int, @elapsed write_fleet_logs(units, folder)), " s")
-        wall_s = @elapsed found = assess_fleet(units, folder)
+        # A larger fleet has other units under the same names, so its logs go to a folder of their own.
+        units, logs = n <= 50 ? (fleet[1:n], folder) : (large_fleet(n), mktempdir())
+        n > 50 && say("Logs of $n units: ", round(Int, @elapsed write_fleet_logs(units, logs)), " s")
+        wall_s = @elapsed found = assess_fleet(units, logs)
         n == 50 && (results = found)
         work_s = sum(r.calibration_s for r in found)
         n > 50 && say("Units with an error above 0.5 points: ", count(>(0.5), [largest_error([u], [r]) for (u, r) in zip(units, found)]))
@@ -76,12 +77,14 @@ end
 
 function report(sizes; outdir = mkpath(joinpath(@__DIR__, "..", "results")))
     run = fleet_scaling(sizes)
-    CSV.write(joinpath(outdir, "fleet50_ranking.csv"), run.table)
+    CSV.write(joinpath(outdir, "fleet50_ranking.csv"), rounded(run.table))
     CSV.write(joinpath(outdir, "fleet_scaling.csv"), run.timings)
     plot_scaling(run.timings, joinpath(outdir, "fleet_scaling.png"))
-    show(stdout, run.table[:, [:rank, :unit, :loss_MW, :true_loss_MW, :heat_rate_pct, :exhaust_degC, :exhaust_rank]]; allrows = true, allcols = true)
+    show(stdout, rounded(run.table[:, [:rank, :unit, :loss_MW, :true_loss_MW, :heat_rate_pct, :exhaust_degC, :exhaust_rank]]); allrows = true, allcols = true)
     println("\n\n", run.timings, "\n\n", top10(run.fleet, run.table))
     @printf("Largest error of a health factor: %.2f percentage points\n", largest_error(run.fleet, run.results))
+    stopped_early = sum((r.baseline_fit.retcode != "Success") + (r.health_fit.retcode != "Success") for r in run.results)
+    @printf("%d of %d fits stopped early. Largest misfit of a fit: %.2f times the sensor noise\n", stopped_early, 2length(run.results), largest_misfit(run.results))
     return run
 end
 

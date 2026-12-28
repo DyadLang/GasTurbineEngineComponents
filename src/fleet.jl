@@ -1,7 +1,8 @@
 # Synthetic fleet, health estimation of its units, and the maintenance ranking.
 #
 # Every unit has three sets of four factors, always in this order: compressor flow capacity, compressor
-# efficiency, turbine flow capacity, turbine efficiency.
+# efficiency, turbine flow capacity, turbine efficiency. A unit with a flow meter in its rotor cooling line has a
+# fifth baseline and health factor, the rotor cooling flow. It grows when the seals wear.
 #   baseline  how this unit differs from the reference maps when it is clean
 #   health    what has changed since (1 = clean)
 #   tilt      a small change of map shape that the estimator knows nothing about
@@ -9,32 +10,35 @@ using Random: Xoshiro, shuffle!
 using DyadData: DyadTimeseries
 using DyadInterface: rebuild_sol, symbolic_container
 
-const FACTORS = (:cf, :ce, :tf, :te)
+const FACTORS = (:cf, :ce, :tf, :te, :sl)
+const FACTOR_LABELS = ["compressor flow capacity", "compressor efficiency", "turbine flow capacity", "turbine efficiency", "rotor cooling flow (seals)"]
 const LOG_SENSORS = ["z_P3", "z_T3", "z_EGT", "z_Pe"]
-# Scale of the logged exhaust temperature, `s_EGT` in GasTurbineUnit [K]
-const EXHAUST_SCALE = 2.2185
+const COOLING_FLOW_SENSOR = "z_Wc"
+# What the logged signals are divided by, `s_*` in GasTurbineUnit [Pa, K, K, W, kg/s]
+const SENSOR_SCALE = (z_P3 = 4559.6, z_T3 = 1.7388, z_EGT = 2.2185, z_Pe = 1.25e6, z_Wc = 0.54)
 const HEALTHY = (1.0, 1.0, 1.0, 1.0)
 
 # Relative standard deviation of each logged quantity. Ambient conditions and vane position are logged as they are.
-const SENSOR_NOISE = (Wf = 0.005, z_P3 = 0.0025, z_T3 = 0.0025, z_EGT = 0.0025, z_Pe = 0.005)
+const SENSOR_NOISE = (Wf = 0.005, z_P3 = 0.0025, z_T3 = 0.0025, z_EGT = 0.0025, z_Pe = 0.005, z_Wc = 0.01)
 
-factors(prefix, values) = NamedTuple{Symbol.(prefix, "_", FACTORS)}(Tuple(values))
+factors(prefix, values) = NamedTuple{Symbol.(prefix, "_", FACTORS[1:length(values)])}(Tuple(values))
 uniform(rng, lo, hi) = lo + (hi - lo) * rand(rng)
 
 "One unit of the synthetic fleet. `T_clean` and `T_recent` are the mean temperatures [degC] of its two weeks."
 struct FleetUnit
     name::String
     seed::Int
-    baseline::NTuple{4, Float64}
+    baseline::Tuple{Vararg{Float64}}
     tilt::NTuple{4, Float64}
-    health::NTuple{4, Float64}
+    health::Tuple{Vararg{Float64}}
     T_clean::Float64
     T_recent::Float64
 end
 
 with_health(u::FleetUnit, health) =
     FleetUnit(u.name, u.seed, u.baseline, u.tilt, Tuple(health), u.T_clean, u.T_recent)
-ishealthy(u::FleetUnit) = u.health == HEALTHY
+ishealthy(u::FleetUnit) = all(==(1), u.health)
+has_flow_meter(u::FleetUnit) = length(u.baseline) == 5
 
 """
     random_fault(rng)
@@ -73,6 +77,9 @@ end
 
 # The unit behind assets/logs/example_*.csv: fouled and eroded, with a warmer recent week.
 const EXAMPLE_UNIT = FleetUnit("example", 7, (1.015, 0.988, 0.985, 1.012), (0.08, -0.015, -0.06, 0.01), (0.96, 0.988, 1.02, 0.98), 8.0, 22.0)
+
+# The unit behind assets/logs/example_seals_*.csv: the same wear, and seals that pass 20 % more rotor cooling air.
+const EXAMPLE_SEAL_UNIT = FleetUnit("example_seals", 8, (EXAMPLE_UNIT.baseline..., 1.04), EXAMPLE_UNIT.tilt, (EXAMPLE_UNIT.health..., 1.2), 8.0, 22.0)
 
 "Hourly weather and load setpoint of one week: slow weather, a daily temperature cycle, and day and night load."
 function make_schedule(rng; T_mean)
@@ -125,30 +132,46 @@ function write_log(path, unit::FleetUnit; week)
         readings = map(keys(signals), values(signals)) do name, values
             values[k] * (1 + get(SENSOR_NOISE, name, 0.0) * randn(rng))
         end
-        merge(schedule[k], NamedTuple{keys(signals)}(readings))
+        flow = has_flow_meter(unit) ? (z_Wc = sol[m.z_Wc][k] * (1 + SENSOR_NOISE.z_Wc * randn(rng)),) : (;)
+        merge(schedule[k], NamedTuple{keys(signals)}(readings), flow)
     end
     return write_table(path, rows)
 end
 
-sensor_data(log) = DyadTimeseries(file_uri(log); independent_var = "timestamp", dependent_vars = LOG_SENSORS)
+"The sensors in a log that the model is fitted to"
+fitted_sensors(log) = COOLING_FLOW_SENSOR in split(readline(log), ",") ? [LOG_SENSORS; COOLING_FLOW_SENSOR] : LOG_SENSORS
+sensor_data(log) = DyadTimeseries(file_uri(log); independent_var = "timestamp", dependent_vars = fitted_sensors(log))
 logged_unit(log) = LoggedUnit(; name = :LoggedUnit, log_file = file_uri(log))
 
-function fitted(result, what)
-    if Symbol(result.r.retcode) !== :Success
-        # A fit that stops at the noise floor of the loss ends like this too. The residual tells them apart: about
-        # 1 to 1.5 is a good fit.
-        residual = result.r.original.objective / sqrt(4 * 168)
-        @warn "$what stopped early" result.r.retcode residual_in_sensor_noise = round(residual; digits = 2)
-    end
-    return Tuple(Float64.(collect(result.r)))
+"""
+The factors of a calibration, its return code, and the misfit that is left in units of sensor noise. A fit that stops at
+the noise floor of the loss does not return `Success`, although it is as good as any. The misfit tells: about 1 to 1.5 is
+a good fit.
+"""
+function fitted(result, what, log)
+    readings = length(fitted_sensors(log)) * (countlines(log) - 1)
+    misfit = result.r.original.objective / sqrt(readings)
+    retcode = string(Symbol(result.r.retcode))
+    retcode == "Success" || @warn "$what of $log stopped early" retcode misfit = round(misfit; digits = 2)
+    return (; factors = Tuple(Float64.(collect(result.r))), retcode, misfit)
 end
 
-"The four baseline factors of a unit from the log of a week when it was clean"
-fit_baseline(log) = fitted(BaselineFit(; model = logged_unit(log), data = sensor_data(log)), "BaselineFit of $log")
+"Calibration of the baseline on the log of a week when the unit was clean: five factors with a cooling flow reading, else four"
+function calibrate_baseline(log)
+    analysis = length(fitted_sensors(log)) == 5 ? BaselineFitWithSeals : BaselineFit
+    return fitted(analysis(; model = logged_unit(log), data = sensor_data(log)), "BaselineFit", log)
+end
 
-"The four health factors of a unit from a recent log, given its baseline"
-estimate_health(log, baseline) = fitted(
-    HealthEstimate(; model = logged_unit(log), data = sensor_data(log), factors("b", baseline)...), "HealthEstimate of $log")
+"Calibration of the health on a recent log, given the baseline: five factors with a cooling flow reading, else four"
+function calibrate_health(log, baseline)
+    analysis = length(fitted_sensors(log)) == 5 ? HealthEstimateWithSeals : HealthEstimate
+    return fitted(analysis(; model = logged_unit(log), data = sensor_data(log), factors("b", baseline)...), "HealthEstimate", log)
+end
+
+"The baseline factors alone"
+fit_baseline(log) = calibrate_baseline(log).factors
+"The health factors alone"
+estimate_health(log, baseline) = calibrate_health(log, baseline).factors
 
 "Output [W] and heat rate [kJ/kWh] of a unit at base load on an ISO day"
 function capability(baseline, health)
@@ -170,23 +193,24 @@ function mean_exhaust_temperature(log)
     lines = readlines(log)
     column = findfirst(==("z_EGT"), split(first(lines), ","))
     readings = [parse(Float64, split(line, ",")[column]) for line in lines[2:end]]
-    return sum(readings) / length(readings) * EXHAUST_SCALE - 273.15
+    return sum(readings) / length(readings) * SENSOR_SCALE.z_EGT - 273.15
 end
 
 """
     assess(unit, folder)
 
 Fit the baseline of a unit, estimate its health and project its losses, all from the two logs
-`<name>_clean.csv` and `<name>_recent.csv` in `folder`. Pass `baseline` to reuse an earlier fit.
+`<name>_clean.csv` and `<name>_recent.csv` in `folder`. Pass the `baseline_fit` of an earlier result to reuse it.
 """
-function assess(unit::FleetUnit, folder; baseline = nothing)
+function assess(unit::FleetUnit, folder; baseline_fit = nothing)
     clean, recent = joinpath.(folder, unit.name .* ("_clean.csv", "_recent.csv"))
     calibration_s = @elapsed begin
-        baseline = baseline === nothing ? fit_baseline(clean) : baseline
-        health = estimate_health(recent, baseline)
+        baseline_fit = baseline_fit === nothing ? calibrate_baseline(clean) : baseline_fit
+        health_fit = calibrate_health(recent, baseline_fit.factors)
     end
+    baseline, health = baseline_fit.factors, health_fit.factors
     loss = projected_loss(baseline, health)
-    return (; unit.name, baseline, health, loss.MW, loss.heat_rate_pct, EGT = mean_exhaust_temperature(recent), calibration_s)
+    return (; unit.name, baseline, health, baseline_fit, health_fit, loss.MW, loss.heat_rate_pct, EGT = mean_exhaust_temperature(recent), calibration_s)
 end
 
 "Write the logs of both weeks of a unit into `folder`"
@@ -233,7 +257,7 @@ mix of the factors leaves every sensor almost unchanged.
 The effect of each factor comes from two simulations of the week. The error covers the noise of the sensors and of
 the measured fuel flow, which disturbs all sensors at once.
 """
-function health_uncertainty(log, baseline, health; sensors = LOG_SENSORS, n_factors = length(sensors))
+function health_uncertainty(log, baseline, health; sensors = fitted_sensors(log), n_factors = length(sensors))
     health = collect(Float64, health)
     simulate(h, file = log) = simulate_log(file, baseline, h, sensors)
     effects = map(1:n_factors) do k

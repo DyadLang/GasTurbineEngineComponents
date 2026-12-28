@@ -5,7 +5,8 @@
 A gas turbine at a power plant wears out slowly, and the wear is hard to see because the
 readings move every time the load does. This demo models a 250 MW single-shaft gas turbine
 and uses the same model to measure the wear of a unit from a week of hourly readings. It ranks
-fleets of ten and fifty by lost power, and finds a fouled compressor that exhaust temperature alone misses.
+fleets of ten and fifty by lost power, finds a fouled compressor that exhaust temperature alone misses,
+and follows a unit through half a year of wear.
 
 A second estimator watches one unit during an hour of changing load, and works out from six noisy
 sensors what went wrong, how badly and when:
@@ -14,8 +15,7 @@ sensors what went wrong, how badly and when:
 
 Built with [Dyad](https://help.juliahub.com/dyad).
 
-> **Status: second milestone of three** of the demo planned in
-> [DyadDemos#64](https://github.com/DyadLang/DyadDemos/issues/64). See [What is not here yet](#what-is-not-here-yet).
+> This is the demo planned in [DyadDemos#64](https://github.com/DyadLang/DyadDemos/issues/64).
 
 ## Getting started
 
@@ -43,7 +43,7 @@ The figure is drawn from the diagram metadata in `dyad/engine.dyad`. Dyad Studio
 | `Compressor`, `Turbine` | performance maps from public NASA data, scaled to the design point, with health inputs for flow capacity and efficiency |
 | `Combustor`, `Plenum`, `PressureLoss` | mass and energy storage, fuel burn and pressure drops |
 | `ServiceCondition` | the wear: moves the four health inputs away from 1.0 over a set time |
-| `CoolingBleed` | cooling air from the compressor exit to the turbine nozzle and rotor, 18 % of the inlet air |
+| `CoolingBleed` | cooling air from the compressor exit to the turbine nozzle and rotor, 18 % of the inlet air; worn seals let more of it through to the rotor |
 | `UnitController` | load control, exhaust-temperature limit and inlet guide vane schedule |
 | `GasTurbinePlant` | the engine under `UnitController`, following `LoadDispatch` |
 | `EstimatorModel` | the same engine with fuel flow and health as parameters, used by the estimator |
@@ -67,6 +67,7 @@ each component is held at its design value.
 | `UnitWeek` | one week of a unit under changing load and weather, 168 hourly records |
 | `BaselineFit` | calibration of the four baseline factors on a week when the unit was clean |
 | `HealthEstimate` | calibration of the four health factors on a recent week, with the baseline held |
+| `BaselineFitWithSeals`, `HealthEstimateWithSeals` | the same two with the rotor cooling flow as a fifth factor and a fifth sensor |
 | `LoggedWeek` | the logged week of a unit with given factors; two of these runs show what a factor does to the sensors |
 | `BaseLoadCapability` | output and heat rate at base load on an ISO day |
 | `TestCompressorRigTransient` | compressor alone, settling at its design point |
@@ -104,7 +105,8 @@ Errors are in percentage points. The target was 0.5.
 Four sensors are just enough for four factors, so it matters that no mix of factors leaves all of them unchanged.
 `health_uncertainty` in `src/fleet.jl` checks this without a fit, from how much each factor moves each reading over the
 week. The noise alone gives standard errors of 0.08 and 0.04 points for the compressor (flow, efficiency), 0.08 and 0.03
-for the turbine. Most of the errors in the table come from the difference in map shape, not from noise.
+for the turbine. This check was made for the example unit only. It takes the baseline as known and leaves out the
+difference in map shape, which causes most of the errors in the table.
 
 The data does not come from the model that is fitted. It comes from the dynamic engine under its own
 controller, with noise of 0.25 % on pressure and temperatures and 0.5 % on power and fuel flow, and
@@ -115,13 +117,14 @@ vanes, the cooling flows and the pressure losses are known exactly. A real unit 
 
 Some fits end with a warning and the return code `Infeasible`. The simulated week is accurate to about 0.02
 standard deviations of the sensors, so close to the minimum the loss is not smooth and the last line search can
-fail. The factors are good all the same: other starting points give the same ones to 0.01 percentage points. The
-warning prints the remaining misfit in units of sensor noise; 1 to 1.5 is a good fit.
+fail. The factors are good all the same: other starting points and repeated runs give the same ones to about 0.05
+percentage points, so the last digits in these tables can differ from run to run. The warning prints the remaining misfit
+in units of sensor noise, and the ranking tables have it for every fit; 1 to 1.5 is a good fit.
 
 ## Which unit to repair first
 
 ```sh
-julia +dyad-3.6.0 --project=scripts scripts/fleet_demo.jl
+julia +dyad-3.6.0 --project=scripts scripts/fleet_demo.jl 2    # 2 worker processes
 ```
 
 This draws ten units with a fixed seed: three healthy, seven fouled, eroded or both. It writes two
@@ -166,8 +169,9 @@ machine. After that, one unit takes about 10 s to calibrate (both fits, one core
 julia +dyad-3.6.0 --project=scripts scripts/fleet_scaling.jl 4    # 4 worker processes
 ```
 
-Fifty units with the same seed, 15 healthy and 35 degraded, go through the same two calibrations in parallel. The ten
-with the largest projected loss at full output on a 15 °C day:
+Fifty units, 15 healthy and 35 degraded, go through the same two calibrations in parallel. They are drawn with the seed
+of the fleet of ten; no other seed was tried for fifty. The ten with the largest projected loss at full output on a
+15 °C day, where "true loss" again leaves out the difference in map shape:
 
 | Rank | Unit | Lost power | True loss | True rank | Heat rate | Rank by exhaust temperature |
 |---:|---|---:|---:|---:|---:|---:|
@@ -190,26 +194,133 @@ list has four of the ten worst in its top ten. All fifty units are in
 One of the 200 health factors misses the target of 0.5 percentage points: the turbine flow of GT-23, a healthy unit,
 comes out 0.55 to 0.57 low, depending on where the last line search stops. More than half of that is the shape error
 of its turbine map, which the four factors cannot follow: simulated again without the shape error, the same unit is
-0.22 low. The typical (root mean square) error is 0.17 points for the flow capacities and 0.07 for the efficiencies.
+0.22 low. The typical (root mean square) error is 0.16 to 0.17 points for the flow capacities and 0.06 to 0.07 for the
+efficiencies.
+
+In the run behind the table, 6 of the 100 fits ended with `Infeasible`, all of them health estimates of healthy units.
+Which fits do so changes from run to run, and it can be a baseline or a degraded unit too. Their misfit is no larger than
+that of the others: every fit ended between 1.1 and 1.4 times the sensor noise. The table has the return code and the
+misfit of every fit.
 
 ![Time to estimate 1, 10, 50 and 500 units](./docs/images/fleet_scaling.png)
 
 | Units | Wall-clock time | Work per unit | Speed-up |
 |---:|---:|---:|---:|
-| 1 | 11 s | 10.2 s | 1 |
+| 1 | 11 s | 10.2 s | 0.9 |
 | 10 | 39 s | 10.8 s | 2.7 |
 | 50 | 141 s | 10.3 s | 3.6 |
 | 500 | 25 min | 11.5 s | 3.8 |
 
 "Work per unit" is the time of the two calibrations in one process, and the speed-up is all the work divided by the
-wall-clock time. This was measured on 4 worker processes with one thread each, limited to 8 cores of a busy 80-core
-Arm server; a second run gave the same times within 6 %. The clock starts when every process has estimated one unit,
-because the first one is nearly all compilation: with a warm precompile cache that took 6 minutes, without it more.
-Simulating the logs is not included either: 1000 weeks took 22 minutes.
+wall-clock time. The clock also covers the projected loss, so a single unit comes out below 1. This was measured on 4
+worker processes with one thread each, limited to 8 cores of a busy 80-core Arm server; a second run gave the same
+times within 6 %, and a third, with more other work on the machine, took 26, 48 and 161 s for 1, 10 and 50 units. The
+clock starts when every process has estimated one unit, because the first one is nearly all compilation: with a warm
+precompile cache that took 6 minutes, without it more. Simulating the logs is not included either: 1000 weeks took 22
+minutes.
 
 Time grows in proportion to the number of units, because no unit depends on another. More processes are the way to go
 faster; each takes 3 to 5 GB of memory. In the fleet of 500, 4 units have a factor that misses the target of 0.5
 points, and the largest error is 0.56.
+
+## Worn seals
+
+Worn seals let more cooling air through to the turbine rotor. The four sensors above cannot see that. To check, the
+readings of one week are linearized around the clean engine, and the sensor noise gives the uncertainty each factor
+would have at best:
+
+| Standard error, in points | 4 factors, 4 sensors | 5 factors, 4 sensors | 5 factors, 5 sensors |
+|---|---:|---:|---:|
+| Compressor flow capacity | 0.07 | 0.07 | 0.07 |
+| Compressor efficiency | 0.04 | 0.04 | 0.04 |
+| Turbine flow capacity | 0.08 | **2.6** | 0.08 |
+| Turbine efficiency | 0.03 | **1.3** | 0.03 |
+| Rotor cooling flow | | **33** | 0.08 |
+
+A week of changing load and weather does not help: 10 % more cooling flow gives almost the same readings as a turbine
+with 0.8 % more flow and 0.4 % less efficiency. So seal wear is only estimated for a unit that has one more sensor, a
+flow meter for the rotor cooling air with 1 % noise and no drift. That is an assumption of this demo, and we found no public
+source for how common such a meter is. It only helps on an engine where the leaking air passes through the metered line. Air
+that leaks past a seal inside the engine would not show.
+
+For the example unit with worn seals:
+
+```sh
+julia +dyad-3.6.0 --project=scripts scripts/estimate_unit.jl assets/logs/example_seals_clean.csv assets/logs/example_seals_recent.csv
+```
+
+| | Injected | Error with the flow meter | Error of the four-factor fit without it |
+|---|---:|---:|---:|
+| Compressor flow capacity | −4.0 % | −0.15 | −0.25 |
+| Compressor efficiency | −1.2 % | +0.04 | +0.08 |
+| Turbine flow capacity | +2.0 % | +0.22 | **+1.75** |
+| Turbine efficiency | −2.0 % | −0.11 | **−0.88** |
+| Rotor cooling flow | +20 % | +0.06 | not estimated |
+
+With the meter, seal wear is read almost directly from the measured flow; what the model adds is that the turbine is no
+longer blamed for it. The data and the estimator also share the same law for the cooling passage, which a real engine
+would not follow exactly.
+
+Without the meter the fit looks good and blames the turbine. The fleets above have no seal wear and no flow meter; on a
+real unit, "turbine erosion" from four sensors can also mean worn seals. That seals wear and then leak more is described in
+[US patent 9593590](https://patents.google.com/patent/US9593590B2/en), for a seal between a stator and the rotor inside the
+engine.
+
+Seal wear is the parameter `f_seal` of the engine, not an input like the other four factors. It is constant during one
+simulation, so `ServiceCondition` cannot make it grow. The next section uses a new value for each week.
+
+## Following the wear of one unit
+
+```sh
+julia +dyad-3.6.0 --project=scripts scripts/track_unit.jl
+```
+
+Half a year of hourly readings from one unit, 4368 in all. Its compressor fouls and its turbine erodes a little more every
+week, and from week 10 its seals wear too. The Kalman filter described below follows the five health factors, starting
+from "clean" and with the baseline from one week before:
+
+![Estimated and injected health over 26 weeks](./docs/images/health_track.png)
+
+The band only covers the sensor noise and the expected drift, not the difference in map shape. That is why the injected
+value lies inside it for only 60, 97, 70, 64 and 84 % of the hours, in the order of the panels.
+
+The weekly means stay within 0.10 points for the compressor efficiency, 0.18 for the turbine
+efficiency, 0.3 for the two flow capacities and 0.39 for the cooling flow. Once compiled, the filter takes about half a
+minute for all 4368 readings.
+
+| Loss at full output in week 26 | Power | Fuel per kWh |
+|---|---:|---:|
+| From the estimated factors | 35.1 MW | +9.3 % |
+| From the injected factors | 37.1 MW | +9.9 % |
+
+The estimate is 2 MW too low, mostly because of the difference in map shape: the same unit without it gives 36.9 MW.
+
+Other units can do worse. The same wear was run three times with other noise and another baseline, and with the shape
+error of all four maps at its largest. These runs are not in the repository. The turbine flow capacity was then up to 0.38, 0.54 and 0.68 points off, above the
+0.5 points aimed for in two of the three. The other factors stayed within 0.45. Without the shape error, the same three
+units stayed within 0.17 points for the first four factors and 0.36 for the cooling flow.
+
+At one reading an hour the engine is always settled, so the filter solves for the steady state instead of stepping
+through the hour. It is told the true noise levels of the sensors.
+
+How fast it reacts is a choice: it expects each factor to drift by 0.01 points an hour (0.04 for the cooling flow), which
+averages the noise over a few days. A sudden change would take that long to show, and during steady wear the estimate
+trails a little behind. That matters most for the cooling flow, which wears fastest. For the unit above and the three
+others, its largest error was 0.28 to 0.39 points with these settings, 0.47 to 0.62 with half the drift and 0.18 to 0.31
+with twice the drift. The other four factors changed by 0.07 points at most.
+
+Three limits showed in further runs, which are not in the repository either:
+
+- Seals that wear faster are followed less closely. At 1.7 points a week instead of 1.2, the cooling flow was up to 0.59
+  points off for one unit and 0.44 for another, and at 2.1 points a week up to 0.52.
+- A sudden change also shows up in the wrong factor. After a compressor wash that gave back 2.5 points of flow capacity,
+  the mean of that week was 0.77 points off for the compressor flow and 0.79 for the turbine flow. The turbine flow took
+  two more weeks to come back within 0.5 points.
+- A factor that does not change can still seem to. On a unit where only the seals wore, the estimated compressor flow
+  moved from −0.2 to +0.2 points over the half year. The likely cause is the map shape again: with the seasons, the
+  engine runs at other points of its maps than in the week of the baseline.
+
+Tracking is a script around the declared engine model, not a declared analysis.
 
 ## Finding the fault while it happens
 
@@ -228,11 +339,6 @@ and temperature, exhaust temperature, power and fuel flow.
 This is a best case. The log comes from the same model the estimator uses, so there is no
 mismatch between the two, and the filter is told the true noise levels.
 
-## What is not here yet
-
-- Seal wear as a fifth kind of damage.
-- Following the health of one unit over months.
-
 ## Tests
 
 ```sh
@@ -240,8 +346,9 @@ julia +dyad-3.6.0 --project=. -e "using Pkg; Pkg.test()"
 ```
 
 The test groups listed in `test/runtests.jl` are independent, so one can be run alone with
-`Pkg.test(test_args = ["rigs"])`. `estimation`, `fleet` and `fleet50` take longest. `fleet50` starts two
-worker processes, which take 3 to 5 GB of memory each, and took 50 minutes on a busy machine.
+`Pkg.test(test_args = ["rigs"])`. `estimation`, `fleet`, `fleet50`, `seal_wear` and `tracking` take longest.
+`fleet50` starts two worker processes, which take 3 to 5 GB of memory each, and took 50 minutes on a busy machine.
+All groups together took 63 minutes, with the packages precompiled.
 
 ## Maps and data sources
 

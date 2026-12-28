@@ -5,7 +5,7 @@
 
 
 @doc Markdown.doc"""
-   LoggedUnit(; name, log_file, b_cf, b_ce, b_tf, b_te, h_cf, h_ce, h_tf, h_te, __overrides)
+   LoggedUnit(; name, log_file, b_cf, b_ce, b_tf, b_te, b_sl, h_cf, h_ce, h_tf, h_te, h_sl, __overrides)
 
 A unit driven by its own log: fuel flow, vane position and weather are read from the hourly records and the
 model answers with the other four sensors. This is the model that the calibration analyses fit. The unit
@@ -17,16 +17,18 @@ storage terms (steady = true).
 | Name         | Description                         | Units  |   Default value |
 | ------------ | ----------------------------------- | ------ | --------------- |
 | `log_file`         | Hourly log of the unit: a CSV file with the columns timestamp, p_amb, T_amb, IGV, Wf and the sensors                         | --  |   "dyad://Gas...recent.csv" |
-| `b_cf`         | Baseline: compressor flow capacity and efficiency, turbine flow capacity and efficiency                         | --  |   1.0 |
+| `b_cf`         | Baseline: compressor flow capacity and efficiency, turbine flow capacity and efficiency, rotor cooling flow                         | --  |   1.0 |
 | `b_ce`         |                          | --  |   1.0 |
 | `b_tf`         |                          | --  |   1.0 |
 | `b_te`         |                          | --  |   1.0 |
-| `h_cf`         | Health: compressor flow capacity and efficiency, turbine flow capacity and efficiency                         | --  |   1.0 |
+| `b_sl`         |                          | --  |   1.0 |
+| `h_cf`         | Health: compressor flow capacity and efficiency, turbine flow capacity and efficiency, rotor cooling flow                         | --  |   1.0 |
 | `h_ce`         |                          | --  |   1.0 |
 | `h_tf`         |                          | --  |   1.0 |
 | `h_te`         |                          | --  |   1.0 |
+| `h_sl`         |                          | --  |   1.0 |
 """
-@component function LoggedUnit(; name = nothing, var"log_file"="dyad://GasTurbineEngineComponents/logs/example_recent.csv", var"b_cf"=Float64(1.0), var"b_ce"=Float64(1.0), var"b_tf"=Float64(1.0), var"b_te"=Float64(1.0), var"h_cf"=Float64(1.0), var"h_ce"=Float64(1.0), var"h_tf"=Float64(1.0), var"h_te"=Float64(1.0), __overrides = Dict{String, Any}())
+@component function LoggedUnit(; name = nothing, var"log_file"="dyad://GasTurbineEngineComponents/logs/example_recent.csv", var"b_cf"=Float64(1.0), var"b_ce"=Float64(1.0), var"b_tf"=Float64(1.0), var"b_te"=Float64(1.0), var"b_sl"=Float64(1.0), var"h_cf"=Float64(1.0), var"h_ce"=Float64(1.0), var"h_tf"=Float64(1.0), var"h_te"=Float64(1.0), var"h_sl"=Float64(1.0), __overrides = Dict{String, Any}())
   isnothing(name) && throw(ArgumentError("""
     The `name` keyword must be provided. Please consider using the `@named` macro,
     like so:
@@ -50,10 +52,12 @@ storage terms (steady = true).
   haskey(__overrides, "b_ce") && (b_ce = pop!(__overrides, "b_ce"))
   haskey(__overrides, "b_tf") && (b_tf = pop!(__overrides, "b_tf"))
   haskey(__overrides, "b_te") && (b_te = pop!(__overrides, "b_te"))
+  haskey(__overrides, "b_sl") && (b_sl = pop!(__overrides, "b_sl"))
   haskey(__overrides, "h_cf") && (h_cf = pop!(__overrides, "h_cf"))
   haskey(__overrides, "h_ce") && (h_ce = pop!(__overrides, "h_ce"))
   haskey(__overrides, "h_tf") && (h_tf = pop!(__overrides, "h_tf"))
   haskey(__overrides, "h_te") && (h_te = pop!(__overrides, "h_te"))
+  haskey(__overrides, "h_sl") && (h_sl = pop!(__overrides, "h_sl"))
 
   ### Structural Parameters (functions)
 
@@ -69,7 +73,7 @@ storage terms (steady = true).
 
   ### Symbolic Parameters
   __local__b_cf = b_cf
-  append!(__params, @parameters (b_cf::Real), [description = "Baseline: compressor flow capacity and efficiency, turbine flow capacity and efficiency"])
+  append!(__params, @parameters (b_cf::Real), [description = "Baseline: compressor flow capacity and efficiency, turbine flow capacity and efficiency, rotor cooling flow"])
   __dyad_seed_parameter!(__initial_conditions, __bindings, b_cf, __local__b_cf)
   __local__b_ce = b_ce
   append!(__params, @parameters (b_ce::Real))
@@ -80,8 +84,11 @@ storage terms (steady = true).
   __local__b_te = b_te
   append!(__params, @parameters (b_te::Real))
   __dyad_seed_parameter!(__initial_conditions, __bindings, b_te, __local__b_te)
+  __local__b_sl = b_sl
+  append!(__params, @parameters (b_sl::Real))
+  __dyad_seed_parameter!(__initial_conditions, __bindings, b_sl, __local__b_sl)
   __local__h_cf = h_cf
-  append!(__params, @parameters (h_cf::Real), [description = "Health: compressor flow capacity and efficiency, turbine flow capacity and efficiency"])
+  append!(__params, @parameters (h_cf::Real), [description = "Health: compressor flow capacity and efficiency, turbine flow capacity and efficiency, rotor cooling flow"])
   __dyad_seed_parameter!(__initial_conditions, __bindings, h_cf, __local__h_cf)
   __local__h_ce = h_ce
   append!(__params, @parameters (h_ce::Real))
@@ -92,6 +99,9 @@ storage terms (steady = true).
   __local__h_te = h_te
   append!(__params, @parameters (h_te::Real))
   __dyad_seed_parameter!(__initial_conditions, __bindings, h_te, __local__h_te)
+  __local__h_sl = h_sl
+  append!(__params, @parameters (h_sl::Real))
+  __dyad_seed_parameter!(__initial_conditions, __bindings, h_sl, __local__h_sl)
 
   ### Final Parameters (assignments)
 
@@ -107,7 +117,7 @@ storage terms (steady = true).
   ### Components
   # Subcomponent unit of type GasTurbineEngineComponents.GasTurbineUnit
   __sub_unit_overrides = __pop_subcomponent_overrides!(__overrides, "unit")
-  push!(__systems, @named unit = GasTurbineEngineComponents.GasTurbineUnit(; steady=true, b_cf=b_cf, b_ce=b_ce, b_tf=b_tf, b_te=b_te, h_cf=h_cf, h_ce=h_ce, h_tf=h_tf, h_te=h_te, __overrides = __sub_unit_overrides))
+  push!(__systems, @named unit = GasTurbineEngineComponents.GasTurbineUnit(; steady=true, b_cf=b_cf, b_ce=b_ce, b_tf=b_tf, b_te=b_te, b_sl=b_sl, h_cf=h_cf, h_ce=h_ce, h_tf=h_tf, h_te=h_te, h_sl=h_sl, __overrides = __sub_unit_overrides))
   # Subcomponent fuel of type BlockComponents.Tables.Interpolation
   __sub_fuel_overrides = __pop_subcomponent_overrides!(__overrides, "fuel")
   push!(__systems, @named fuel = BlockComponents.Tables.Interpolation(; dataset=DyadData.DyadTimeseries(log_file; independent_var="timestamp", dependent_vars=["Wf"]), interpolation_type=BlockComponents.InterpolationType.AkimaInterpolation(), extrapolation_type=BlockComponents.ExtrapolationType.Constant(), __overrides = __sub_fuel_overrides))

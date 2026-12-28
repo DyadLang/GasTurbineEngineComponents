@@ -5,11 +5,12 @@
 
 
 @doc Markdown.doc"""
-   CoolingBleed(; name, W_nom, p_nom, T_nom, PR_nom, delta, __overrides)
+   CoolingBleed(; name, W_nom, p_nom, T_nom, PR_nom, f, delta, __overrides)
 
 Cooling air taken from the compressor discharge and led past the combustor, isenthalpic.
 The flow follows the ellipse law through a fixed passage:
-W = W_nom * (p_a/p_nom) * sqrt(T_nom/T_a) * sqrt((1 - PR^-2)/(1 - PR_nom^-2)), PR = p_a/p_b
+W = f * W_nom * (p_a/p_nom) * sqrt(T_nom/T_a) * sqrt((1 - PR^-2)/(1 - PR_nom^-2)), PR = p_a/p_b
+The factor f is 1 when the seals of the passage are new. Worn seals open the passage, so f grows.
 
 ## Parameters:
 
@@ -19,6 +20,7 @@ W = W_nom * (p_a/p_nom) * sqrt(T_nom/T_a) * sqrt((1 - PR^-2)/(1 - PR_nom^-2)), P
 | `p_nom`         |                          | Pa  |   1.82385e6 |
 | `T_nom`         |                          | K  |   695.538 |
 | `PR_nom`         | Pressure ratio across the passage at the nominal flow                         | --  |   1.0416667 |
+| `f`         | Flow factor of the passage, 1 with new seals                         | --  |   1.0 |
 | `delta`         | Regularization of the ellipse-law square root                         | --  |   1.0e-3 |
 
 ## Connectors
@@ -29,6 +31,7 @@ are set by flow elements. Flow variables are positive when entering the componen
  * `port_b` - Gas-path port for an ideal gas, staggered-grid formulation.
 Pressure and temperature are set by volumes (or boundaries); mass and enthalpy flow
 are set by flow elements. Flow variables are positive when entering the component. ([`GasPort`](@ref))
+ * `W_out` - This connector represents a real signal as an output from a component ([`RealOutput`](@ref))
 
 ## Variables
 
@@ -37,7 +40,7 @@ are set by flow elements. Flow variables are positive when entering the componen
 | `W`         |                          | kg/s  |
 | `z`         |                          | --  |
 """
-@component function CoolingBleed(; name = nothing, var"W_nom"=Float64(54.0), var"p_nom"=Float64(1823850.0), var"T_nom"=695.538, var"PR_nom"=1.0416667, var"delta"=0.001, __overrides = Dict{String, Any}())
+@component function CoolingBleed(; name = nothing, var"W_nom"=Float64(54.0), var"p_nom"=Float64(1823850.0), var"T_nom"=695.538, var"PR_nom"=1.0416667, var"f"=Float64(1.0), var"delta"=0.001, __overrides = Dict{String, Any}())
   isnothing(name) && throw(ArgumentError("""
     The `name` keyword must be provided. Please consider using the `@named` macro,
     like so:
@@ -60,6 +63,7 @@ are set by flow elements. Flow variables are positive when entering the componen
   haskey(__overrides, "p_nom") && (p_nom = pop!(__overrides, "p_nom"))
   haskey(__overrides, "T_nom") && (T_nom = pop!(__overrides, "T_nom"))
   haskey(__overrides, "PR_nom") && (PR_nom = pop!(__overrides, "PR_nom"))
+  haskey(__overrides, "f") && (f = pop!(__overrides, "f"))
   haskey(__overrides, "delta") && (delta = pop!(__overrides, "delta"))
 
   ### Structural Parameters (functions)
@@ -87,6 +91,9 @@ are set by flow elements. Flow variables are positive when entering the componen
   __local__PR_nom = PR_nom
   append!(__params, @parameters (PR_nom::Real), [description = "Pressure ratio across the passage at the nominal flow"])
   __dyad_seed_parameter!(__initial_conditions, __bindings, PR_nom, __local__PR_nom)
+  __local__f = f
+  append!(__params, @parameters (f::Real), [description = "Flow factor of the passage, 1 with new seals"])
+  __dyad_seed_parameter!(__initial_conditions, __bindings, f, __local__f)
   __local__delta = delta
   append!(__params, @parameters (delta::Real), [description = "Regularization of the ellipse-law square root"])
   __dyad_seed_parameter!(__initial_conditions, __bindings, delta, __local__delta)
@@ -94,6 +101,7 @@ are set by flow elements. Flow variables are positive when entering the componen
   ### Final Parameters (assignments)
 
   ### Final Path Parameters
+  append!(__vars, @variables (W_out(t)::Real), [output = true])
 
   ### Variables (declarations)
   append!(__vars, @variables (W(t)::Real))
@@ -128,11 +136,12 @@ are set by flow elements. Flow variables are positive when entering the componen
 
   ### Equations
   push!(__eqs, z ~ (1 - (port_b.p / port_a.p) ^ 2) / (1 - 1 / PR_nom ^ 2))
-  push!(__eqs, W ~ W_nom * (port_a.p / p_nom) * sqrt(T_nom / port_a.T) * z / (z ^ 2 + delta ^ 2) ^ 0.25)
+  push!(__eqs, W ~ f * W_nom * (port_a.p / p_nom) * sqrt(T_nom / port_a.T) * z / (z ^ 2 + delta ^ 2) ^ 0.25)
   push!(__eqs, port_a.m_flow ~ W)
   push!(__eqs, port_b.m_flow ~ -W)
   push!(__eqs, port_a.H_flow ~ W * GasTurbineEngineComponents.gas_h(port_a.T, 0.0))
   push!(__eqs, port_b.H_flow ~ -(W * GasTurbineEngineComponents.gas_h(port_a.T, 0.0)))
+  push!(__eqs, W_out ~ W)
 
   # Return completely constructed System
   return System(__eqs, ModelingToolkit.t_nounits, __vars, __params; systems=__systems, initial_conditions=__initial_conditions, guesses=__guesses, name, initialization_eqs=__initialization_eqs, bindings=__bindings, assertions=__assertions)
