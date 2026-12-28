@@ -33,6 +33,18 @@ The solver choice follows the rule in DyadDemos' `UPGRADE_3_6.md`: `Auto()` wher
 least about 3× more accurate at a similar time, or as accurate and at least about 1.5×
 faster.
 
+This table was measured on the 43 MW engine the repository had at the time. Measured again on the 250 MW engine, on
+Linux:
+
+| Analysis | `Auto` error | `AutoImplicit` error | `Auto` / `AutoImplicit` time | Declared |
+|---|---:|---:|---:|---|
+| `FieldRun` | 8.2e-8 | 1.3e-7 | 0.391 / 0.386 s | default |
+| `TestCompressorRigTransient` | 2.7e-7 | 5.9e-6 | 0.0005 / 0.0023 s | `Auto()` |
+| `TestHotSectionRigTransient` | 3.7e-6 | 5.8e-6 | 0.0028 / 0.0045 s | default |
+| `TestCoreOpenLoopTransient` | 7.5e-5 | 6.9e-5 | 0.031 / 0.027 s | default |
+
+`TestHotSectionRigTransient` would now also qualify for `Auto()`. At 3 ms a run it keeps the default.
+
 ## Analyses added later
 
 Measured on Linux with the same rule, for the 250 MW engine. The reference is again Rodas5P at 1e-10. Times are
@@ -44,9 +56,14 @@ for the solver alone; `UnitWeek` is compared at its 168 hourly records.
 | `FouledCompressorAtEqualLoad` | 2.5e-7 | 2.7e-7 | 0.086 / 0.091 s | `AutoImplicit()` |
 | `HotDayAtBaseLoad` | 2.6e-6 | 1.4e-6 | 0.064 / 0.068 s | `AutoImplicit()` |
 | `BaseLoadCapability` | 2.0e-8 | 1.7e-7 | 0.013 / 0.013 s | `Auto()` |
-| `UnitWeek` | 1.3e-5 | 8.4e-4 | 5.38 / 5.31 s | `Auto()` |
+| `UnitWeek` | 7.3e-8 | 8.6e-8 | 3.73 / 3.58 s | default |
 
-The table above was measured on the smaller engine the repository had at the time.
+The schedule of `UnitWeek` bends at every hour, where the records are taken. The analysis declares these times as `tstops`.
+Without them a record is interpolated across the bend, and the errors are 1.3e-5 and 8.4e-4.
+
+`LoggedWeek` and the calibrations solve steady operating points, which are algebraic: with a step at every hourly record
+`Auto`, `AutoImplicit` and `Rodas5P` take the same 531 steps and all agree with the reference to 1.8e-9. They declare
+`Rodas5P()` because it is the only one of the three that never switches method.
 
 ## Estimator
 

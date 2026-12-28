@@ -5,7 +5,7 @@
 A gas turbine at a power plant wears out slowly, and the wear is hard to see because the
 readings move every time the load does. This demo models a 250 MW single-shaft gas turbine
 and uses the same model to measure the wear of a unit from a week of hourly readings. It ranks
-a fleet of ten by lost power, and finds a fouled compressor that exhaust temperature alone misses.
+fleets of ten and fifty by lost power, and finds a fouled compressor that exhaust temperature alone misses.
 
 A second estimator watches one unit during an hour of changing load, and works out from six noisy
 sensors what went wrong, how badly and when:
@@ -14,9 +14,8 @@ sensors what went wrong, how badly and when:
 
 Built with [Dyad](https://help.juliahub.com/dyad).
 
-> **Status: first milestone of three.** The full demo planned in
-> [DyadDemos#64](https://github.com/DyadLang/DyadDemos/issues/64) ranks a fleet of fifty.
-> See [What is not here yet](#what-is-not-here-yet).
+> **Status: second milestone of three** of the demo planned in
+> [DyadDemos#64](https://github.com/DyadLang/DyadDemos/issues/64). See [What is not here yet](#what-is-not-here-yet).
 
 ## Getting started
 
@@ -29,11 +28,14 @@ julia +dyad-3.6.0 --project=scripts scripts/generate_sensor_data.jl   # rewrites
 julia +dyad-3.6.0 --project=scripts scripts/gt_fault_estimator.jl     # writes results/
 ```
 
-The estimator takes about five minutes and prints its diagnosis.
+The estimator prints its diagnosis after five to eight minutes, most of which is compilation. The figure at the top
+is a copy of its `results/gt_health_estimates.png`.
 
 ## The model
 
 ![The engine: gas path across the middle, sensors above, shaft below](./docs/images/GasTurbineCore.png)
+
+The figure is drawn from the diagram metadata in `dyad/engine.dyad`. Dyad Studio shows the same diagram.
 
 | Component | What it models |
 |---|---|
@@ -65,6 +67,7 @@ each component is held at its design value.
 | `UnitWeek` | one week of a unit under changing load and weather, 168 hourly records |
 | `BaselineFit` | calibration of the four baseline factors on a week when the unit was clean |
 | `HealthEstimate` | calibration of the four health factors on a recent week, with the baseline held |
+| `LoggedWeek` | the logged week of a unit with given factors; two of these runs show what a factor does to the sensors |
 | `BaseLoadCapability` | output and heat rate at base load on an ISO day |
 | `TestCompressorRigTransient` | compressor alone, settling at its design point |
 | `TestHotSectionRigTransient` | combustor and turbine alone, settling at the design point |
@@ -97,6 +100,11 @@ unit in `assets/logs`, which has a different baseline from the maps and is both 
 | Turbine efficiency | −2.0 % | −0.07 | +1.06 |
 
 Errors are in percentage points. The target was 0.5.
+
+Four sensors are just enough for four factors, so it matters that no mix of factors leaves all of them unchanged.
+`health_uncertainty` in `src/fleet.jl` checks this without a fit, from how much each factor moves each reading over the
+week. The noise alone gives standard errors of 0.08 and 0.04 points for the compressor (flow, efficiency), 0.08 and 0.03
+for the turbine. Most of the errors in the table come from the difference in map shape, not from noise.
 
 The data does not come from the model that is fitted. It comes from the dynamic engine under its own
 controller, with noise of 0.25 % on pressure and temperatures and 0.5 % on power and fuel flow, and
@@ -140,7 +148,7 @@ GT-01 was eighth before it was fouled. Its exhaust got 35 K hotter and still rea
 the ten, because its week was cold; a list sorted by exhaust temperature sends the crew to a
 healthy unit, GT-02, long before GT-01.
 
-The largest error of any health factor in this fleet is 0.35 percentage points. That is not a guarantee
+The largest error of any health factor in this fleet is 0.34 percentage points. That is not a guarantee
 for every fleet: in three others (seeds 3, 4 and 11, taken without a rule) 1 of the 120 factors missed
 the target of 0.5, with an error of 0.55 in the turbine flow of a unit that was both fouled and eroded.
 The likely cause is the difference in map shape, which the four factors cannot follow.
@@ -149,9 +157,59 @@ The scenario was chosen to show this. The fouled unit is the healthy one with th
 the seed is the only one of the first ten for which that unit really is among the worst three. Both
 choices use only the injected faults, never the estimates.
 
-The first run takes about 15 minutes, of which about 10 are compilation. After that, one unit takes
-about 8 s to calibrate (both fits, one core) and 15 s to simulate its two weeks of data. The tables
-go to `results/`.
+The first run is mostly compilation: from a fresh clone it took 34 minutes with two worker processes on a busy
+machine. After that, one unit takes about 10 s to calibrate (both fits, one core). The tables go to `results/`.
+
+## A fleet of fifty
+
+```sh
+julia +dyad-3.6.0 --project=scripts scripts/fleet_scaling.jl 4    # 4 worker processes
+```
+
+Fifty units with the same seed, 15 healthy and 35 degraded, go through the same two calibrations in parallel. The ten
+with the largest projected loss at full output on a 15 °C day:
+
+| Rank | Unit | Lost power | True loss | True rank | Heat rate | Rank by exhaust temperature |
+|---:|---|---:|---:|---:|---:|---:|
+| 1 | GT-36 | 41.4 MW | 41.6 MW | 1 | +9.5 % | 14 |
+| 2 | GT-49 | 36.9 MW | 36.2 MW | 2 | +10.6 % | 5 |
+| 3 | GT-28 | 36.3 MW | 35.4 MW | 3 | +8.7 % | 6 |
+| 4 | GT-48 | 33.6 MW | 33.4 MW | 5 | +8.8 % | 25 |
+| 5 | GT-46 | 33.5 MW | 33.0 MW | 6 | +9.7 % | 15 |
+| 6 | GT-43 | 33.3 MW | 33.7 MW | 4 | +7.3 % | 8 |
+| 7 | GT-17 | 31.4 MW | 30.8 MW | 7 | +6.0 % | 10 |
+| 8 | GT-37 | 24.9 MW | 25.3 MW | 8 | +6.2 % | 22 |
+| 9 | GT-41 | 24.8 MW | 23.7 MW | 9 | +6.7 % | 18 |
+| 10 | GT-15 | 23.3 MW | 22.6 MW | 12 | +6.5 % | 7 |
+
+Nine of the ten truly worst units are in the estimated top ten, and none of the ten is healthy. The missing one,
+GT-38, is eleventh: it lost 1 MW more than GT-15 and is estimated 0.6 MW lower. The exhaust temperature
+list has four of the ten worst in its top ten. All fifty units are in
+[`docs/fleet50_ranking.csv`](./docs/fleet50_ranking.csv).
+
+One of the 200 health factors misses the target of 0.5 percentage points: the turbine flow of GT-23, a healthy unit,
+comes out 0.55 to 0.57 low, depending on where the last line search stops. More than half of that is the shape error
+of its turbine map, which the four factors cannot follow: simulated again without the shape error, the same unit is
+0.22 low. The typical (root mean square) error is 0.17 points for the flow capacities and 0.07 for the efficiencies.
+
+![Time to estimate 1, 10, 50 and 500 units](./docs/images/fleet_scaling.png)
+
+| Units | Wall-clock time | Work per unit | Speed-up |
+|---:|---:|---:|---:|
+| 1 | 11 s | 10.2 s | 1 |
+| 10 | 39 s | 10.8 s | 2.7 |
+| 50 | 141 s | 10.3 s | 3.6 |
+| 500 | 25 min | 11.5 s | 3.8 |
+
+"Work per unit" is the time of the two calibrations in one process, and the speed-up is all the work divided by the
+wall-clock time. This was measured on 4 worker processes with one thread each, limited to 8 cores of a busy 80-core
+Arm server; a second run gave the same times within 6 %. The clock starts when every process has estimated one unit,
+because the first one is nearly all compilation: with a warm precompile cache that took 6 minutes, without it more.
+Simulating the logs is not included either: 1000 weeks took 22 minutes.
+
+Time grows in proportion to the number of units, because no unit depends on another. More processes are the way to go
+faster; each takes 3 to 5 GB of memory. In the fleet of 500, 4 units have a factor that misses the target of 0.5
+points, and the largest error is 0.56.
 
 ## Finding the fault while it happens
 
@@ -172,7 +230,6 @@ mismatch between the two, and the filter is told the true noise levels.
 
 ## What is not here yet
 
-- A larger fleet, estimated in parallel.
 - Seal wear as a fifth kind of damage.
 - Following the health of one unit over months.
 
@@ -183,7 +240,8 @@ julia +dyad-3.6.0 --project=. -e "using Pkg; Pkg.test()"
 ```
 
 The test groups listed in `test/runtests.jl` are independent, so one can be run alone with
-`Pkg.test(test_args = ["rigs"])`. `estimation` and `fleet` take longest, about 10 minutes each.
+`Pkg.test(test_args = ["rigs"])`. `estimation`, `fleet` and `fleet50` take longest. `fleet50` starts two
+worker processes, which take 3 to 5 GB of memory each, and took 50 minutes on a busy machine.
 
 ## Maps and data sources
 

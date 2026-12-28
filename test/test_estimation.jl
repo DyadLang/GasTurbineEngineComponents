@@ -8,8 +8,8 @@ import ModelingToolkit
     logs = joinpath(@__DIR__, "..", "assets", "logs")
     points(estimate, truth) = 100 .* abs.(estimate .- truth)
 
-    # The committed logs are what the code writes, column by column. The simulation tolerance and the platform move the
-    # readings a little; 1e-3 is less than half the noise of the best sensor.
+    # The committed logs are what the code writes, column by column. 1e-5 is about 0.004 standard deviations of the
+    # best sensor and leaves room for other processors.
     mktempdir() do dir
         GT.write_logs(unit, dir)
         for week in ("clean", "recent")
@@ -17,7 +17,7 @@ import ModelingToolkit
             @test nrow(stored) == 168 && names(stored) == names(fresh)
             for column in names(stored)
                 scale = max(1.0, maximum(abs, stored[!, column]))          # closed vanes read 0 degrees
-                @test maximum(abs, fresh[!, column] .- stored[!, column]) < 1e-3 * scale
+                @test maximum(abs, fresh[!, column] .- stored[!, column]) < 1e-5 * scale
             end
         end
     end
@@ -37,6 +37,12 @@ import ModelingToolkit
     without_baseline = GT.estimate_health(recent, GT.HEALTHY)
     println("Error in points with the baseline:    ", round.(100 .* (health .- unit.health); digits = 2))
     println("Error in points without the baseline: ", round.(100 .* (without_baseline .- unit.health); digits = 2))
+    # Can four sensors tell four factors apart? The standard error says so without a fit: 0.25 points gives a 95 %
+    # interval of 0.5. A mix of factors that leaves every sensor unchanged would make it many times larger.
+    uncertainty = GT.health_uncertainty(recent, baseline, GT.HEALTHY)
+    println("Standard error in points:             ", round.(uncertainty; digits = 3))
+    @test all(<(0.25), uncertainty)
+
     @test all(<(0.5), points(health, unit.health))
     @test maximum(points(without_baseline, unit.health)) > 0.5
 end

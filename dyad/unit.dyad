@@ -240,9 +240,12 @@ metadata {
 }
 end
 
-"One week of a unit on its schedule: the source of the synthetic logs, one record per hour."
+"""
+One week of a unit on its schedule: the source of the synthetic logs, one record per hour.
+The schedule bends at every hour. With tstops the solver stops there, and a record is not interpolated across a bend.
+"""
 analysis UnitWeek
-  extends TransientAnalysis(alg = ODEAlg.Auto(), stop = 604800.0, saveat = 3600.0, abstol = 1.0e-7, reltol = 1.0e-7)
+  extends TransientAnalysis(stop = 604800.0, saveat = 3600.0, tstops = 3600.0:3600.0:604800.0, abstol = 1.0e-7, reltol = 1.0e-7)
   model = ScheduledUnit()
 relations
 end
@@ -307,5 +310,22 @@ analysis HealthEstimate
   parameter b_tf::Real = 1.0
   parameter b_te::Real = 1.0
   model = LoggedUnit(log_file = "dyad://GasTurbineEngineComponents/logs/example_recent.csv", b_cf = b_cf, b_ce = b_ce, b_tf = b_tf, b_te = b_te)
+relations
+end
+
+"""
+The logged week of one unit, simulated with given factors. The difference of two of these runs gives the effect of a
+factor on the sensors. The solver stops at every record: an interpolated reading is not accurate enough for a difference.
+"""
+analysis LoggedWeek
+  extends TransientAnalysis(
+    alg = ODEAlg.Rodas5P(),
+    stop = 604800.0,
+    saveat = 3600.0,
+    tstops = 3600.0:3600.0:604800.0,
+    abstol = 1.0e-3,
+    reltol = 1.0e-7
+  )
+  model = LoggedUnit()
 relations
 end
